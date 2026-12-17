@@ -1,7 +1,7 @@
 ---
 name: extension-authoring
 user-invocable: false
-description: "Run the full development lifecycle for one cinatra extension in Claude Code: discover before creating, collect the exact scaffold inputs, scaffold with the published cinatra CLI, wire the new repository's baseline, route payload authoring to the kind specialist, validate after every change, drive PR/CI, and stop at a release-readiness report. Activates for: 'create a cinatra extension', 'new cinatra extension', 'scaffold a cinatra extension', 'cinatra create-extension', 'extension development lifecycle', 'author a cinatra connector', 'validate my extension', 'extension release readiness', 'new extension repo baseline'. A new repo is not governed by scaffolding alone — pin the GATED reusable release ref (a release job carrying environment: release-approval) against an existing release-approval Environment with admin bypass disabled and no repo-local tag-push automation; copy the FULL gate-caller set from a canonical same-kind repo (byte-identical apart from the per-repo docs-meta-commentary paths); land eslint.config.mjs + the vendored ui-design-system preset (byte-identical to the ci commit the caller pins, with that provenance SHA recorded in eslint.config.mjs) with the first source; scan the REAL published surfaces; enroll the repo in the org manifests at creation or route the enrollment. Reuse before new — never conclude 'none exist' from one search surface; scope is asked ONLY for connector and skill (agent/artifact/workflow are locked first-party); run node extension-kind-gate.mjs --package-root . plus npm pack --dry-run after EVERY change, never advance on invalid, cap fix retries at 3; the workflow kind is scheduled for removal (cinatra#1030) — do not start new ones; a pushed tag equal to v<package.json.version> (or the published GitHub Release carrying it, on newer workflow generations) IS the marketplace publish trigger — report release-readiness only, never push such a tag, create or publish a GitHub Release, or publish."
+description: "Run the full development lifecycle for one cinatra extension in Claude Code: discover before creating, collect the exact scaffold inputs, scaffold with the published cinatra CLI, wire the new repository's baseline, route payload authoring to the kind specialist, validate after every change, drive PR/CI, and stop at a release-readiness report. Activates for: 'create a cinatra extension', 'new cinatra extension', 'scaffold a cinatra extension', 'cinatra create-extension', 'extension development lifecycle', 'author a cinatra connector', 'validate my extension', 'extension release readiness', 'new extension repo baseline'. A new repo is not governed by scaffolding alone — pin the GATED reusable release ref (a release job carrying environment: release-approval) against an existing release-approval Environment with admin bypass disabled and no repo-local tag-push automation; copy the FULL gate-caller set from a canonical same-kind repo (byte-identical apart from the per-repo docs-meta-commentary paths); land eslint.config.mjs + the vendored ui-design-system preset (byte-identical to the ci commit the caller pins, with that provenance SHA recorded in eslint.config.mjs) with the first source; scan the REAL published surfaces; enroll the repo in the org manifests at creation or route the enrollment. Reuse before new — never conclude 'none exist' from one search surface; scope is asked ONLY for connector and skill (agent/artifact/workflow are locked first-party); run the shared conformance check (scripts/extensions/conformance-gate.mjs in cinatra-ai/cinatra) plus npm pack --dry-run after EVERY change, never advance on invalid, cap fix retries at 3; the workflow kind is scheduled for removal (cinatra#1030) — do not start new ones; a pushed tag equal to v<package.json.version> (or the published GitHub Release carrying it, on newer workflow generations) IS the marketplace publish trigger — report release-readiness only, never push such a tag, create or publish a GitHub Release, or publish."
 argument-hint: "[agent | connector | artifact | skill | workflow] [name]"
 allowed-tools:
   - Read
@@ -61,8 +61,8 @@ order of authority is fixed:**
 1. Current `cinatra-ai/cinatra` and `cinatra-ai/cinatra-cli` `origin/main` — fetch
    first; local clones drift.
 2. Written guidance — this skill, the specialists, and any authoring prose.
-3. Never authoritative: a repo's vendored `extension-kind-gate.mjs` copy. Copies
-   drift across repos; an old vendored gate that still accepts a retired field does
+3. Never authoritative: a copy of the removed `extension-kind-gate.mjs` in a repo.
+   Copies drift across repos; an old copy that still accepts a retired field does
    not make that field valid. The current core rule wins.
 
 ## Lifecycle (the spine)
@@ -221,7 +221,7 @@ explicit user override, re-check the epic state first and record the override.
 ## Validate loop (after EVERY change)
 
 - Run both, in the extension repo root, after every change:
-  - `node extension-kind-gate.mjs --package-root .`
+  - the shared conformance check: `node <core>/scripts/extensions/conformance-gate.mjs --package . --sdk-root <core>` (`<core>` is a checkout of `cinatra-ai/cinatra`; extension CI runs the same check through its `.github/workflows/extension-conformance-gate.yml`)
   - `npm pack --dry-run`
 - **Never advance on invalid.** Fix, then re-run both.
 - **Cap fix retries at 3.** After the third failed fix, stop and report the exact

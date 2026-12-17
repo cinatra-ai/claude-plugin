@@ -17,10 +17,10 @@ per-kind doctrine in the kind specialists. Run every stage; do not stop at the f
    (`agent | connector | artifact | skill | workflow`) to select the specialist. If it is
    not an extension package, stop and say so.
 2. Invoke the **`extension-authoring`** skill (validate stage) at the package root:
-   `node extension-kind-gate.mjs --package-root .` then `npm pack --dry-run`. Record each
+   `node <core>/scripts/extensions/conformance-gate.mjs --package . --sdk-root <core>` (`<core>` is a checkout of `cinatra-ai/cinatra`; extension CI runs the same check through its `.github/workflows/extension-conformance-gate.yml`) then `npm pack --dry-run`. Record each
    result; a red here does NOT skip the later stages — the deliverable is a complete audit.
-3. **Connector config audit — first-class, never assumed covered by the vendored gate**
-   (vendored `extension-kind-gate.mjs` copies drift, and older copies predate these rules).
+3. **Connector config audit — first-class, never assumed covered by the shared check**
+   (older copies of a check predate these rules).
    For kind `connector`, verify directly:
    - `cinatra/config.json` is PRESENT — an absent file hard-fails at both submit and
      install (cinatra#955);

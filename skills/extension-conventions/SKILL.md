@@ -130,10 +130,11 @@ field set against the live SDK packages + the CLI scaffolder at authoring time.
   kind with project agents plus a typed project template. Do not start new
   workflow extensions; re-check the epic state before acting on any explicit user
   override.
-- ALL FIVE kinds carry a self-contained vendored **extension-kind-gate.mjs** run by
-  repo CI (`node extension-kind-gate.mjs --package-root .`, paired with
-  `npm pack --dry-run`) — keep it green. The vendored copies drift across the
-  fleet; on any conflict, the rules on current core origin/main win.
+- ALL FIVE kinds run the shared **conformance check** in repo CI
+  (`.github/workflows/extension-conformance-gate.yml`, which calls core's
+  `scripts/extensions/conformance-gate.mjs`; paired with
+  `npm pack --dry-run`) — keep it green. Run it locally as in `extension-authoring`;
+  on any conflict, the rules on current core origin/main win.
 
 ## Companion-merge + lock-pin choreography (the coupling invariant)
 
@@ -200,7 +201,7 @@ gate with a real-surface boot verification.
 2. Fill `package.json#cinatra` with the kind-specific fields above, re-verified
    against the live SDK + scaffolder; a connector additionally ships the mandatory
    package-root `cinatra/config.json` access declaration.
-3. Validate locally: `node extension-kind-gate.mjs --package-root .` plus
+3. Validate locally: the shared conformance check plus
    `npm pack --dry-run`; on any gate-vs-core conflict, current core origin/main
    wins.
 4. For a change spanning the extension and the app: keep the pin on the SAME core

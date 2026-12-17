@@ -182,8 +182,8 @@ item carries ONLY `{ name, entry, type, description }` (any extra field is a
 presentational-boundary violation — deps are extracted from source, never
 declared); `name` is a strict-lowercase `<component>` token, unique in the
 manifest; `entry` is contained, resolves to a file, and ships in `files`; `type`
-is in the derived enum; `description` is non-empty. Reproduce locally with `node
-extension-kind-gate.mjs --package-root .` plus the conformance run.
+is in the derived enum; `description` is non-empty. Reproduce locally with the shared
+conformance check.
 
 ## Boundaries (what this skill defers)
 
@@ -217,7 +217,7 @@ extension-kind-gate.mjs --package-root .` plus the conformance run.
 5. Keep every item's SOURCE presentational-only (no `@/…`, no auth/`ctx`, no data
    fetching); let npm + registry-item deps come from the source, never the
    manifest.
-6. Validate: `node extension-kind-gate.mjs --package-root .`, the conformance gate
+6. Validate: the shared conformance check
    (`checkArtifactUiRegistryItems`), then `npm pack --dry-run` (the item source
    must ship in the tarball via `files`). Fix and re-run until green.
 7. Hand back to `artifact-authoring` / `extension-authoring` for the rest of the

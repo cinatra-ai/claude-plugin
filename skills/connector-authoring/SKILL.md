@@ -78,7 +78,7 @@ Connectors are scope-bound: every connector declares who may use its connections
 - **Protected slugs** `openai`, `anthropic`, `gemini` MUST declare `only:"admin"`.
 - **`cinatra.visibility` is DELETED for connectors.** Its presence in the
   manifest with ANY value is a validation error — scope lives in
-  `cinatra/config.json` only. Older vendored `extension-kind-gate.mjs` copies
+  `cinatra/config.json` only. Older copies of the removed `extension-kind-gate.mjs`
   still accept `visibility`; on any conflict the current core rule wins
   (authoritative validator: `packages/sdk-extensions/src/access-config.ts`).
 
@@ -259,7 +259,7 @@ not a copy. Two things settle in the SAME change as the split.
    exclude the pre-extraction releases in the consuming version range (holding the
    cutover release if the range cannot yet express it) and declare every changed
    fallback to the cutover.
-9. Verify: `node extension-kind-gate.mjs --package-root .` plus
+9. Verify: the shared conformance check plus
    `npm pack --dry-run`; cross-check the result against the plane/twenty
    archetypes. Any live-surface acceptance criterion stays PARTIAL until the host
    renders it — unit proof of the data is never proof of the render.

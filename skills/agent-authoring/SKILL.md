@@ -183,7 +183,7 @@ conventions are handled elsewhere.
 
 ## Validate after every change
 
-- Run `node extension-kind-gate.mjs --package-root .` in the repo root. For
+- Run `node <core>/scripts/extensions/conformance-gate.mjs --package . --sdk-root <core>` (`<core>` is a checkout of `cinatra-ai/cinatra`; extension CI runs the same check through its `.github/workflows/extension-conformance-gate.yml`). For
   agents it parses `cinatra/oas.json` (if present) and scans LLM-visible
   strings (`system`, `user`, `description` keys anywhere in the tree) for
   retired CRM primitives and legacy typeHints — a hit is a hard fail.
@@ -218,7 +218,7 @@ conventions are handled elsewhere.
    with an object-envelope output contract on EVERY return branch.
 6. If `produces` is declared, bind the artifact on the EndNode (or add a
    materialize passthrough node).
-7. Run `node extension-kind-gate.mjs --package-root .` plus
+7. Run the shared conformance check plus
    `npm pack --dry-run`; never advance on a red gate.
 8. Before re-release: dual version bump (oas.json `packageVersion` +
    package.json `version`), re-validate, then report release-readiness — the

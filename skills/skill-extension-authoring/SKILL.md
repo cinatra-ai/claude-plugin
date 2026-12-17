@@ -44,9 +44,9 @@ install check that the local gate does not replicate.
 
 Everything skill-kind-specific: the bundle shape, the capabilities contract, the
 payload SKILL.md frontmatter contract, the naming/scope policy, and the honest
-split between what the local vendored gate checks and what only the host
-enforces. Local validation is `node extension-kind-gate.mjs --package-root .`
-plus `npm pack --dry-run`.
+split between what the shared conformance check covers and what only the host
+enforces. Local validation is the shared conformance check plus
+`npm pack --dry-run`.
 
 ## Not a Claude Code plugin skill
 
@@ -119,7 +119,7 @@ plus `npm pack --dry-run`.
 
 ## Validation (and its honest limits)
 
-- Run `node extension-kind-gate.mjs --package-root .` — for this kind it
+- Run the shared conformance check — for this kind it
   verifies the kind, the `-skills` name (or `vendoredFrom`), and all common
   rules (manifest shape, README contract, license policy). It does **not**
   validate `capabilities`, `match_when`, or payload frontmatter.
@@ -156,7 +156,7 @@ plus `npm pack --dry-run`.
    bind each in `cinatra.capabilities` as `{"domain.action": "<skill-dir>"}`.
 5. Write each payload frontmatter: required `name`, trigger-led `description`,
    and `metadata.match_when` only when the skill must bind to specific agents.
-6. Validate: `node extension-kind-gate.mjs --package-root .` then
+6. Validate: the shared conformance check then
    `npm pack --dry-run`; then hand-check the capabilities map, frontmatter, and
    match_when targets the gate does not cover.
 7. Hand back to `extension-authoring` for the rest of the lifecycle.
