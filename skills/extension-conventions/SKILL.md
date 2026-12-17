@@ -102,7 +102,7 @@ field set against the live SDK packages + the CLI scaffolder at authoring time.
   (cinatra#955); a present, valid file with no `access.scope` resolves
   `default: "admin"`; protected slugs `openai` / `anthropic` / `gemini` must
   declare `only: "admin"`. The manifest `cinatra.visibility` axis is DELETED — its
-  presence with any value is a validation error (older vendored gate copies still
+  presence with any value is a validation error (older copies of the removed kind gate still
   accept it; the current core rule wins).
 - **agent** — the real manifest is the MINIMAL cinatra block
   `{ apiVersion, kind, dependencies }` plus conventions layered on top:

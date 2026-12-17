@@ -89,7 +89,7 @@ conventions are handled elsewhere.
 - **Topology tokens are rejected in the base name**: `pipeline`,
   `orchestrator`, `handler`, `child`, `stage-N` — name the capability, not
   the internal shape.
-- The local kind gate has NO agent name check — the scaffolder and the
+- The shared conformance check has NO agent name check — the scaffolder and the
   marketplace naming gate own naming; a green gate does not prove the name.
 
 ## metadata.cinatra.type — the decision table
@@ -165,7 +165,7 @@ conventions are handled elsewhere.
 - An agent declaring `cinatra.produces` MUST ship the matching EndNode
   artifact binding (`outputs[].cinatra.artifact`) or an `artifact_materialize`
   passthrough node.
-- The newest vendored gate enforces this as a RATCHET (warn by default,
+- The newest check copies enforce this as a RATCHET (warn by default,
   blocking under enforcement) — treat the warning as a defect.
 
 ## Versioning and release-readiness
@@ -184,11 +184,12 @@ conventions are handled elsewhere.
 ## Validate after every change
 
 - Run `node <core>/scripts/extensions/conformance-gate.mjs --package . --sdk-root <core>` (`<core>` is a checkout of `cinatra-ai/cinatra`; extension CI runs the same check through its `.github/workflows/extension-conformance-gate.yml`). For
-  agents it parses `cinatra/oas.json` (if present) and scans LLM-visible
-  strings (`system`, `user`, `description` keys anywhere in the tree) for
-  retired CRM primitives and legacy typeHints — a hit is a hard fail.
+  agents it checks that `cinatra/oas.json` (if present) parses. It does NOT scan
+  LLM-visible strings (`system`, `user`, `description` keys anywhere in the tree)
+  for retired CRM primitives or legacy typeHints: check those by hand before
+  every commit.
 - Then `npm pack --dry-run`: tarball = `cinatra/` + `skills/`, nothing stray.
-- Vendored gate copies drift; on any conflict, current `cinatra-ai/cinatra` +
+- Old copies of a check drift; on any conflict, current `cinatra-ai/cinatra` +
   `cinatra-ai/cinatra-cli` origin/main win over the local copy.
 
 ## Boundaries (what this skill defers)

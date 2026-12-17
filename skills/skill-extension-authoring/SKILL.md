@@ -1,7 +1,7 @@
 ---
 name: skill-extension-authoring
 user-invocable: false
-description: "Author a cinatra SKILL extension — a product skill bundle that ships SKILL.md content into the cinatra app for its agents to load (NOT a Claude Code plugin skill): the skills/<name>/SKILL.md payload with one directory per capability, the cinatra.capabilities map binding stable capability keys to co-located skill dirs, optional metadata.match_when agent binding, and the @<scope>/<slug>-skills naming policy. Activates for: 'author a skill extension', 'cinatra skill bundle', 'product skill bundle', 'cinatra.capabilities map', 'match_when agent binding', 'skills bundle naming', 'vendored skill bundle'. Payload is content-only (the files list ships only skills/, no src/); inner slugs are verb-noun; capabilities is enforced host-side at install, NOT by the local vendored gate — treat it as mandatory anyway; scope is first-party or the vendored allowlist, and a vendored bundle declares cinatra.vendoredFrom and keeps its upstream name."
+description: "Author a cinatra SKILL extension — a product skill bundle that ships SKILL.md content into the cinatra app for its agents to load (NOT a Claude Code plugin skill): the skills/<name>/SKILL.md payload with one directory per capability, the cinatra.capabilities map binding stable capability keys to co-located skill dirs, optional metadata.match_when agent binding, and the @<scope>/<slug>-skills naming policy. Activates for: 'author a skill extension', 'cinatra skill bundle', 'product skill bundle', 'cinatra.capabilities map', 'match_when agent binding', 'skills bundle naming', 'vendored skill bundle'. Payload is content-only (the files list ships only skills/, no src/); inner slugs are verb-noun; capabilities is enforced host-side at install, NOT by the shared conformance check — treat it as mandatory anyway; scope is first-party or the vendored allowlist, and a vendored bundle declares cinatra.vendoredFrom and keeps its upstream name."
 argument-hint: "[<bundle-slug> | capabilities | match_when | naming]"
 allowed-tools:
   - Read
@@ -31,8 +31,8 @@ prompt content the cinatra PRODUCT installs and its agents load at runtime —
 one directory per capability, bound by the cinatra.capabilities map, optionally
 scoped to specific agents via metadata.match_when. This is a product extension
 kind, not a Claude Code plugin skill; the payload is content-only (no src/),
-named @<scope>/<slug>-skills, validated by the vendored gate plus the host-side
-install check that the local gate does not replicate.
+named @<scope>/<slug>-skills, validated by the shared conformance check plus the host-side
+install check that the shared check does not replicate.
 </objective>
 
 # Workflow: skill-extension-authoring
@@ -83,8 +83,8 @@ enforces. Local validation is the shared conformance check plus
     shipped skill dir should be reachable from some key.
   - Capability keys are consumed by the host as stable identifiers — renaming
     one is a breaking change, so choose `domain.action` keys deliberately.
-  - **Enforcement is host-side at install time, NOT in the local vendored
-    gate** — the gate checks only the kind and the name suffix, so a bundle
+  - **Enforcement is host-side at install time, NOT in the shared
+    conformance check** — it checks only the kind and the manifest shape, so a bundle
     missing `capabilities` still passes locally and then fails (or installs as
     an inert bundle) on the real surface. Treat the map as mandatory anyway.
 - The skill kind has no strict manifest-key allowlist (unlike artifact and
@@ -107,8 +107,9 @@ enforces. Local validation is the shared conformance check plus
 
 ## Naming, scope, and license
 
-- **Name**: `@<scope>/<slug>-skills` — the plural `-skills` suffix is enforced
-  by the gate's name check; the singular `-skill` form is a validation error.
+- **Name**: `@<scope>/<slug>-skills` — the plural `-skills` suffix is NOT
+  checked by the shared conformance check: check the name by hand (the singular
+  `-skill` form is a validation error).
 - **Scope policy**: first-party (`@cinatra-ai`) or the vendored allowlist
   carried by the scaffolder (`cinatra-ai/cinatra-cli` authoring tables). A
   **vendored bundle declares `cinatra.vendoredFrom`** and keeps its upstream
@@ -120,12 +121,15 @@ enforces. Local validation is the shared conformance check plus
 ## Validation (and its honest limits)
 
 - Run the shared conformance check — for this kind it
-  verifies the kind, the `-skills` name (or `vendoredFrom`), and all common
-  rules (manifest shape, README contract, license policy). It does **not**
-  validate `capabilities`, `match_when`, or payload frontmatter.
+  verifies the kind and the manifest shape. It does **not**
+  validate the `-skills` name (or `vendoredFrom`), the README contract, the
+  license policy, `capabilities`, `match_when`, or payload frontmatter.
 - Run `npm pack --dry-run` and confirm the tarball ships `skills/` plus
   README/LICENSE/package.json and nothing else.
-- Close the gap the gate leaves by hand: every `capabilities` value resolves to
+- Close the gap the shared check leaves by hand: the package name ends in
+  `-skills` (or `cinatra.vendoredFrom` is declared), the README follows the README
+  contract in `extension-boundary`, the license follows the policy above, every
+  `capabilities` value resolves to
   a dir, every payload SKILL.md has `name` + trigger-led `description`, every
   `match_when` agent_id is a real agent package name.
 
@@ -158,5 +162,5 @@ enforces. Local validation is the shared conformance check plus
    and `metadata.match_when` only when the skill must bind to specific agents.
 6. Validate: the shared conformance check then
    `npm pack --dry-run`; then hand-check the capabilities map, frontmatter, and
-   match_when targets the gate does not cover.
+   match_when targets the shared check does not cover.
 7. Hand back to `extension-authoring` for the rest of the lifecycle.

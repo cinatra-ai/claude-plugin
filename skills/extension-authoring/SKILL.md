@@ -32,7 +32,7 @@ Run the core lifecycle for developing one cinatra extension in Claude Code:
 discover whether it already exists (reuse before new), collect the exact scaffold
 inputs, scaffold with the published cinatra CLI, wire the new repository's
 release/CI/lint/enrollment baseline, route payload authoring to the kind
-specialist skill, validate with the kind gate after EVERY change, take the repo
+specialist skill, validate with the shared conformance check after EVERY change, take the repo
 through PR/CI, and hand off a release-readiness report. Never release:
 a pushed tag equal to v<package.json.version> — or the published GitHub
 Release carrying it, on newer workflow generations — IS the marketplace
@@ -49,7 +49,7 @@ publish trigger, and the release act needs explicit owner/maintainer approval.
 The operational CORE skill for developing a cinatra extension end to end. It owns
 the sequence and the input contract; it deliberately does NOT own per-kind payload
 rules, repo conventions, or boundary rules — it routes to the skills that do. Every
-extension is its own repo, scaffolded by the CLI, gated by its vendored validator,
+extension is its own repo, scaffolded by the CLI, gated by the shared conformance check,
 and released only by an explicitly approved release act (the version tag push or
 the published GitHub Release, per the repo's workflow generation).
 
@@ -137,7 +137,7 @@ cinatra create-extension <kind> <name> \
 - The target `<dir>/<slug>` must be empty; `--force` is for a deliberate
   re-scaffold only.
 - Never hand-roll the repo tree — the scaffold carries the manifest stub, the
-  kind gate, the README shape, and the CI gates.
+  README shape, and the CI gates (including the shared conformance check).
 
 ## New extension repository baseline (all kinds)
 
@@ -226,7 +226,7 @@ explicit user override, re-check the epic state first and record the override.
 - **Never advance on invalid.** Fix, then re-run both.
 - **Cap fix retries at 3.** After the third failed fix, stop and report the exact
   failing rule, the attempts made, and the current state.
-- A green vendored gate is necessary, not sufficient — re-check any suspect field
+- A green shared conformance check is necessary, not sufficient — re-check any suspect field
   against the current core rule (SOURCE-PRECEDENCE).
 
 ## PR / CI

@@ -40,7 +40,7 @@ like, and the local commands that reproduce the gates before you push.
 # Workflow: extension-boundary
 
 > Doctrine body for the `extension-boundary` skill. Rules are gate-enforced
-> invariants — cite the gate, not vibes. On any conflict a vendored gate copy or
+> invariants — cite the gate, not vibes. On any conflict an old copy of a check or
 > older prose loses to current cinatra-ai/cinatra origin/main (SOURCE PRECEDENCE).
 
 ## Purpose
@@ -69,7 +69,7 @@ universe is pinned, and how to reproduce each gate locally. Narrative reference:
   `@cinatra-ai/sdk-ui`, and ONLY as optional peerDependencies**
   (`peerDependenciesMeta.<name>.optional: true`). Any first-party package leaking
   into dependencies, devDependencies, or optionalDependencies fails the standalone
-  repo CI classifier and the kind gate. Failing looks like: exit code 2 from the
+  repo CI classifier and the shared conformance check. Failing looks like: exit code 2 from the
   repo build job before install even runs.
 - **Host-peer VALUE-import ban over the serverEntry static import graph.** Every
   import of `@cinatra-ai/sdk-extensions`, `@cinatra-ai/sdk-ui`, or
@@ -83,7 +83,7 @@ universe is pinned, and how to reproduce each gate locally. Narrative reference:
 - **serverEntry preflight.** `cinatra.serverEntry` must be a relative path that
   resolves to an existing file in the package. Enforced by the shared
   conformance check's common rules. Failing looks like: gate exit 1 naming
-  the unresolvable entry before any boundary scan runs.
+  the unresolvable entry among the findings it reports.
 - **README contract.** Exactly one H1; the only H2 sections allowed are
   "Works with" and "Capabilities"; Capabilities is REQUIRED with at least 2
   bullets; sections are bullets-only; total size 250-2500 bytes. Gate:
@@ -97,7 +97,7 @@ universe is pinned, and how to reproduce each gate locally. Narrative reference:
   kind=connector — an absent file HARD-FAILS at both submit and install
   (cinatra#955). The `cinatra.visibility` key is DELETED for connectors: its
   presence with ANY value is a validation error; declare scope in
-  `cinatra/config.json` only (older vendored kind-gate copies still accept
+  `cinatra/config.json` only (older copies of the removed kind gate still accept
   `visibility` — the current core rule wins). Gates:
   `scripts/audit/connector-access-config-gate.mjs` and
   `scripts/audit/connector-access-policy-write-gate.mjs`. Failing looks like:

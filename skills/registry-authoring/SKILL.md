@@ -43,7 +43,7 @@ registryItems is PUBLISHING your own.
 
 > Specialist for the extensible design registry. `artifact-authoring` routes here
 > when an artifact extension contributes its own registry items. On any conflict a
-> vendored copy or older prose loses to current cinatra-ai/cinatra origin/main
+> old copy of a check or older prose loses to current cinatra-ai/cinatra origin/main
 > (SOURCE PRECEDENCE); the schema of record is
 > `packages/sdk-extensions/src/artifact-contract.ts` (declaration) +
 > `packages/sdk-extensions/src/registry-contract.ts` (identity, serving,
