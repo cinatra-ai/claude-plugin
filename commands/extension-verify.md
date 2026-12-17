@@ -1,6 +1,6 @@
 ---
 name: extension-verify
-description: "Conformance and boundary audit of an existing cinatra extension repo: run the extension-authoring validate stage, audit a connector's cinatra/config.json as a first-class step (never assumed covered by the vendored gate), drive the full extension-boundary sweep and the kind specialist's checklist, then finish with a release-readiness report (version-vs-tag parity, files packlist, dependency edges) while performing NO release act. $ARGUMENTS is an optional path to the extension package root — defaults to the current directory."
+description: "Conformance and boundary audit of an existing cinatra extension repo: run the extension-authoring validate stage, audit a connector's cinatra/config.json as a first-class step (never assumed covered by the shared conformance check), drive the full extension-boundary sweep and the kind specialist's checklist, then finish with a release-readiness report (version-vs-tag parity, files packlist, dependency edges) while performing NO release act. $ARGUMENTS is an optional path to the extension package root — defaults to the current directory."
 argument-hint: "[path to extension repo — defaults to current directory]"
 disable-model-invocation: true
 ---
@@ -17,10 +17,10 @@ per-kind doctrine in the kind specialists. Run every stage; do not stop at the f
    (`agent | connector | artifact | skill | workflow`) to select the specialist. If it is
    not an extension package, stop and say so.
 2. Invoke the **`extension-authoring`** skill (validate stage) at the package root:
-   `node extension-kind-gate.mjs --package-root .` then `npm pack --dry-run`. Record each
+   `node <core>/scripts/extensions/conformance-gate.mjs --package . --sdk-root <core>` (`<core>` is a checkout of `cinatra-ai/cinatra`; extension CI runs the same check through its `.github/workflows/extension-conformance-gate.yml`) then `npm pack --dry-run`. Record each
    result; a red here does NOT skip the later stages — the deliverable is a complete audit.
-3. **Connector config audit — first-class, never assumed covered by the vendored gate**
-   (vendored `extension-kind-gate.mjs` copies drift, and older copies predate these rules).
+3. **Connector config audit — first-class, never assumed covered by the shared check**
+   (older copies of a check predate these rules).
    For kind `connector`, verify directly:
    - `cinatra/config.json` is PRESENT — an absent file hard-fails at both submit and
      install (cinatra#955);
@@ -33,10 +33,10 @@ per-kind doctrine in the kind specialists. Run every stage; do not stop at the f
      valid tokens;
    - protected slugs `openai`, `anthropic`, `gemini` declare `only:"admin"`;
    - package.json carries NO `cinatra.visibility` key — for connectors its presence with
-     any value is a validation error, even where an older vendored gate still accepts it.
+     any value is a validation error, even where an older copy of the removed kind gate still accepts it.
 4. **Artifact `cinatra.artifact.ui` audit — first-class when present** (epic cinatra#1620
    S1/S2). For kind `artifact`, if the descriptor declares `cinatra.artifact.ui`, verify
-   the renderer block directly (the vendored kind gate may predate it; the extension-repo
+   the renderer block directly (an older copy of the removed kind gate may predate it; the extension-repo
    conformance gate `scripts/extensions/conformance-gate.mjs` `checkArtifactUi` is the
    authority):
    - `ui` nests inside `cinatra.artifact` (NOT a top-level `cinatra` key); shape is

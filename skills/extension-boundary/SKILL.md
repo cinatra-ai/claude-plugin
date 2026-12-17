@@ -1,7 +1,7 @@
 ---
 name: extension-boundary
 user-invocable: false
-description: "Enforce the extension<->core BOUNDARY for cinatra extensions: every rule stated with its enforcing CI gate (repo-relative path in cinatra-ai/cinatra) and what failing looks like. Activates for: 'extension core boundary', 'extension import ban', 'host-peer value import', 'requestedHostPorts grant', 'coupling baseline pinned empty', 'lock equality gate', 'sdk abi byte pin', 'run the extension kind gate', 'can core reference my extension', 'serverEntry import graph', 'artifact renderer boundary', 'cinatra.artifact.ui ports', 'generated artifact renderers map', 'core treats type identity as opaque'. Host capability ONLY via register(ctx) ports and call-time host services — never @/ imports, never another extension, SDK peers optional-peer-only and type-only over the serverEntry graph; core never imports or even NAMES an extension (generator output is the sole byte-pinned surface — including the GENERATED_ARTIFACT_RENDERERS map; all four coupling baselines are pinned EMPTY); an artifact extension ships its type's VIEW through the port-less cinatra.artifact.ui block (v1 renderers request no host ports; core treats type identity as opaque); cinatra.extensions == cinatra.systemExtensions == cinatra-required-extensions.lock.json; reproduce locally with node extension-kind-gate.mjs --package-root . plus npm pack --dry-run."
+description: "Enforce the extension<->core BOUNDARY for cinatra extensions: every rule stated with its enforcing CI gate (repo-relative path in cinatra-ai/cinatra) and what failing looks like. Activates for: 'extension core boundary', 'extension import ban', 'host-peer value import', 'requestedHostPorts grant', 'coupling baseline pinned empty', 'lock equality gate', 'sdk abi byte pin', 'run the extension kind gate', 'can core reference my extension', 'serverEntry import graph', 'artifact renderer boundary', 'cinatra.artifact.ui ports', 'generated artifact renderers map', 'core treats type identity as opaque'. Host capability ONLY via register(ctx) ports and call-time host services — never @/ imports, never another extension, SDK peers optional-peer-only and type-only over the serverEntry graph; core never imports or even NAMES an extension (generator output is the sole byte-pinned surface — including the GENERATED_ARTIFACT_RENDERERS map; all four coupling baselines are pinned EMPTY); an artifact extension ships its type's VIEW through the port-less cinatra.artifact.ui block (v1 renderers request no host ports; core treats type identity as opaque); cinatra.extensions == cinatra.systemExtensions == cinatra-required-extensions.lock.json; reproduce locally with the shared conformance check (node <core>/scripts/extensions/conformance-gate.mjs --package . --sdk-root <core>) plus npm pack --dry-run."
 argument-hint: "[imports | core-coupling | locks | sdk-fence | artifact-renderer | reproduce]"
 allowed-tools:
   - Read
@@ -40,7 +40,7 @@ like, and the local commands that reproduce the gates before you push.
 # Workflow: extension-boundary
 
 > Doctrine body for the `extension-boundary` skill. Rules are gate-enforced
-> invariants — cite the gate, not vibes. On any conflict a vendored gate copy or
+> invariants — cite the gate, not vibes. On any conflict an old copy of a check or
 > older prose loses to current cinatra-ai/cinatra origin/main (SOURCE PRECEDENCE).
 
 ## Purpose
@@ -69,7 +69,7 @@ universe is pinned, and how to reproduce each gate locally. Narrative reference:
   `@cinatra-ai/sdk-ui`, and ONLY as optional peerDependencies**
   (`peerDependenciesMeta.<name>.optional: true`). Any first-party package leaking
   into dependencies, devDependencies, or optionalDependencies fails the standalone
-  repo CI classifier and the kind gate. Failing looks like: exit code 2 from the
+  repo CI classifier and the shared conformance check. Failing looks like: exit code 2 from the
   repo build job before install even runs.
 - **Host-peer VALUE-import ban over the serverEntry static import graph.** Every
   import of `@cinatra-ai/sdk-extensions`, `@cinatra-ai/sdk-ui`, or
@@ -81,9 +81,9 @@ universe is pinned, and how to reproduce each gate locally. Narrative reference:
   lists the value edge in CI; at runtime the same edge is ERR_MODULE_NOT_FOUND or
   a double-loaded SDK under the prod file:// loader.
 - **serverEntry preflight.** `cinatra.serverEntry` must be a relative path that
-  resolves to an existing file in the package. Enforced by the vendored
-  `extension-kind-gate.mjs` common rules. Failing looks like: gate exit 1 naming
-  the unresolvable entry before any boundary scan runs.
+  resolves to an existing file in the package. Enforced by the shared
+  conformance check's common rules. Failing looks like: gate exit 1 naming
+  the unresolvable entry among the findings it reports.
 - **README contract.** Exactly one H1; the only H2 sections allowed are
   "Works with" and "Capabilities"; Capabilities is REQUIRED with at least 2
   bullets; sections are bullets-only; total size 250-2500 bytes. Gate:
@@ -97,7 +97,7 @@ universe is pinned, and how to reproduce each gate locally. Narrative reference:
   kind=connector — an absent file HARD-FAILS at both submit and install
   (cinatra#955). The `cinatra.visibility` key is DELETED for connectors: its
   presence with ANY value is a validation error; declare scope in
-  `cinatra/config.json` only (older vendored kind-gate copies still accept
+  `cinatra/config.json` only (older copies of the removed kind gate still accept
   `visibility` — the current core rule wins). Gates:
   `scripts/audit/connector-access-config-gate.mjs` and
   `scripts/audit/connector-access-policy-write-gate.mjs`. Failing looks like:
@@ -128,8 +128,7 @@ universe is pinned, and how to reproduce each gate locally. Narrative reference:
   `listRow`/`card`/`inline` rejected), each `entry` contained + resolvable +
   inside `files`, `propsApiVersion` an integer ≥ 1, and NO extra key. At boot the
   same block degrades-with-diagnostic (never dropping the type's registration or
-  claims). Reproduce with `node extension-kind-gate.mjs --package-root .` plus the
-  conformance run.
+  claims). Reproduce with the shared conformance check (see Local reproduction).
 - **`registryItems` is the OTHER sanctioned presentational surface (cinatra#1623,
   S5) — consumer-executed source, not a host edge.** The same versioned block may
   also declare `cinatra.artifact.ui.registryItems` (`{name, entry, type,
@@ -232,10 +231,8 @@ PINNED EMPTY: any edge fails; a non-empty committed baseline is ITSELF a failure
 
 ## Local reproduction (the author's loop)
 
-- **Run the repo's OWN vendored kind gate:** `node extension-kind-gate.mjs
-  --package-root .` from the extension repo root. Use the copy vendored in YOUR
-  repo — copies drift across the fleet (the newest adds an artifact-parity
-  ratchet); on any conflict the current cinatra-ai/cinatra origin/main rules win
+- **Run the shared conformance check:** `node <core>/scripts/extensions/conformance-gate.mjs --package . --sdk-root <core>` (`<core>` is a checkout of `cinatra-ai/cinatra`; extension CI runs the same check through its `.github/workflows/extension-conformance-gate.yml`) for the extension repo. Use a current
+  checkout — on any conflict the current cinatra-ai/cinatra origin/main rules win
   (SOURCE PRECEDENCE).
 - **Run `npm pack --dry-run`:** the `files` packlist is the tarball boundary —
   what pack emits is exactly what the marketplace and installers ever see.
@@ -266,8 +263,7 @@ PINNED EMPTY: any edge fails; a non-empty committed baseline is ITSELF a failure
    README into the one-H1 / Works-with + Capabilities / 250-2500-byte contract;
    set license Apache-2.0. For a connector: ship a valid `cinatra/config.json`
    and delete any `cinatra.visibility` key.
-5. Reproduce locally: `node extension-kind-gate.mjs --package-root .` (own
-   vendored copy) and `npm pack --dry-run`; fix until both are clean.
+5. Reproduce locally: the shared conformance check and `npm pack --dry-run`; fix until both are clean.
 6. If the change touches the bootable set: edit `cinatra.extensions` AND
    `cinatra.systemExtensions` AND the required lock together, in one reviewed PR,
    under an owner ruling — never one list alone, never a manual dev-lock relock.

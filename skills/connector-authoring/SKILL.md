@@ -1,7 +1,7 @@
 ---
 name: connector-authoring
 user-invocable: false
-description: "Author a production-shape cinatra CONNECTOR extension: scope declaration, UI surface, server entry, host ports, outbound-call and stored-record identity rules, extraction cutovers, manifest, migrations decision. Activates for: 'author a connector', 'new cinatra connector', 'connector access scope', 'cinatra/config.json', 'connector setup page', 'schema-config vs bundled-react', 'requestedHostPorts', 'connector register(ctx)', 'connector migrations', 'connector outbound url', 'extract a capability from a connector'. Load-bearing rules: a user-supplied URL is allowlisted (exact scheme + hostname) BEFORE any fetch and every redirect Location is gated before it is followed, with the final response.url asserted as a backstop — fetch-then-check is server-side request forgery; one canonical key derives a record's id, its dedupe comparison AND its delete filter (a pathname-derived id beside a full-URL dedupe yields lookalike rows sharing an id); a live-surface acceptance criterion stays PARTIAL until the running host renders it; at extraction one capability id has one owning package (exclude the pre-extraction releases in the consuming version range, holding the cutover release until the range can express it) and every changed fallback is declared to the cutover; package-root cinatra/config.json is MANDATORY — absence hard-fails BOTH marketplace submit and install (cinatra#955); scope tokens are lowercase user|project|team|organization|workspace|admin with exactly ONE of default XOR only; cinatra.visibility is DELETED for connectors — its presence is a validation error even though older vendored gate copies still accept it; register(ctx) is registration-only with TYPE-ONLY SDK imports (values arrive via ctx, host services resolved lazily); requestedHostPorts is least-privilege from the 14-port vocabulary and changing the list resets the grant to pending; the CLI connector template lags the fleet — write cinatra/config.json yourself immediately after scaffolding and study plane/twenty as the archetypes."
+description: "Author a production-shape cinatra CONNECTOR extension: scope declaration, UI surface, server entry, host ports, outbound-call and stored-record identity rules, extraction cutovers, manifest, migrations decision. Activates for: 'author a connector', 'new cinatra connector', 'connector access scope', 'cinatra/config.json', 'connector setup page', 'schema-config vs bundled-react', 'requestedHostPorts', 'connector register(ctx)', 'connector migrations', 'connector outbound url', 'extract a capability from a connector'. Load-bearing rules: a user-supplied URL is allowlisted (exact scheme + hostname) BEFORE any fetch and every redirect Location is gated before it is followed, with the final response.url asserted as a backstop — fetch-then-check is server-side request forgery; one canonical key derives a record's id, its dedupe comparison AND its delete filter (a pathname-derived id beside a full-URL dedupe yields lookalike rows sharing an id); a live-surface acceptance criterion stays PARTIAL until the running host renders it; at extraction one capability id has one owning package (exclude the pre-extraction releases in the consuming version range, holding the cutover release until the range can express it) and every changed fallback is declared to the cutover; package-root cinatra/config.json is MANDATORY — absence hard-fails BOTH marketplace submit and install (cinatra#955); scope tokens are lowercase user|project|team|organization|workspace|admin with exactly ONE of default XOR only; cinatra.visibility is DELETED for connectors — its presence is a validation error even though older copies of the removed kind gate still accept it; register(ctx) is registration-only with TYPE-ONLY SDK imports (values arrive via ctx, host services resolved lazily); requestedHostPorts is least-privilege from the 14-port vocabulary and changing the list resets the grant to pending; the CLI connector template lags the fleet — write cinatra/config.json yourself immediately after scaffolding and study plane/twenty as the archetypes."
 argument-hint: "[<vendor>/<slug>-connector | scope | ui | ports | migrations]"
 allowed-tools:
   - Read
@@ -37,7 +37,7 @@ implement a registration-only register(ctx) with type-only SDK imports and lazil
 resolved host services, request least-privilege host ports, allowlist every
 outbound URL before the fetch and re-check it after, derive each stored record's
 identity from ONE canonical key, keep migrations only when host-run DB state is
-genuinely needed, and verify with the kind gate plus a packlist dry-run before any
+genuinely needed, and verify with the shared conformance check plus a packlist dry-run before any
 release-readiness report.
 </objective>
 
@@ -78,7 +78,7 @@ Connectors are scope-bound: every connector declares who may use its connections
 - **Protected slugs** `openai`, `anthropic`, `gemini` MUST declare `only:"admin"`.
 - **`cinatra.visibility` is DELETED for connectors.** Its presence in the
   manifest with ANY value is a validation error — scope lives in
-  `cinatra/config.json` only. Older vendored `extension-kind-gate.mjs` copies
+  `cinatra/config.json` only. Older copies of the removed `extension-kind-gate.mjs`
   still accept `visibility`; on any conflict the current core rule wins
   (authoritative validator: `packages/sdk-extensions/src/access-config.ts`).
 
@@ -259,7 +259,7 @@ not a copy. Two things settle in the SAME change as the split.
    exclude the pre-extraction releases in the consuming version range (holding the
    cutover release if the range cannot yet express it) and declare every changed
    fallback to the cutover.
-9. Verify: `node extension-kind-gate.mjs --package-root .` plus
+9. Verify: the shared conformance check plus
    `npm pack --dry-run`; cross-check the result against the plane/twenty
    archetypes. Any live-surface acceptance criterion stays PARTIAL until the host
    renders it — unit proof of the data is never proof of the render.

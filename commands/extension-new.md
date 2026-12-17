@@ -62,9 +62,9 @@ skill; per-kind payload doctrine lives in the kind specialists. Drive it end to 
    `access.scope.default` XOR `access.scope.only` carrying the lowercase token collected in
    step 3; unknown keys hard-fail. Ensure package.json carries NO `cinatra.visibility` key —
    for connectors its presence with any value is a validation error, even where an older
-   vendored gate copy still accepts it. Validate this file explicitly before moving on.
-6. Run the validation pair in the new package root: `node extension-kind-gate.mjs
-   --package-root .` then `npm pack --dry-run`. Both must pass before hand-off.
+   copy of the removed kind gate still accepts it. Validate this file explicitly before moving on.
+6. Run the validation pair in the new package root: `node <core>/scripts/extensions/conformance-gate.mjs --package . --sdk-root <core>` (`<core>` is a checkout of `cinatra-ai/cinatra`; extension CI runs the same check through its `.github/workflows/extension-conformance-gate.yml`)
+   then `npm pack --dry-run`. Both must pass before hand-off.
 7. Hand payload authoring to the kind specialist — **`connector-authoring`**,
    **`agent-authoring`**, **`artifact-authoring`**, or **`skill-extension-authoring`** —
    with the collected intent. For an artifact that contributes its own registry items,
@@ -72,7 +72,7 @@ skill; per-kind payload doctrine lives in the kind specialists. Drive it end to 
    `cinatra.artifact.ui.registryItems` payload. Conventions and lock/companion
    choreography questions defer to **`extension-conventions`**.
 8. Report: the scaffolded path and package name; what was validated (the connector config
-   check, the kind gate, the pack dry-run) with each result; and the explicit NOT-done
+   check, the shared conformance check, the pack dry-run) with each result; and the explicit NOT-done
    list — no repository was created, no tag was pushed, nothing was published. A pushed
    tag equal to `v<package.json.version>` — or, on newer workflow generations, the
    published GitHub Release carrying it — IS the publish trigger (marketplace submit);

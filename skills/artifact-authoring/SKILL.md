@@ -49,10 +49,12 @@ Reuse an existing artifact type before inventing a new one.
 Everything artifact-specific: what an artifact extension is, the strict manifest
 allowlist, the full `cinatra.artifact` descriptor contract, the typed mirror, the
 paired matcher skill, and the optional `cinatra.artifact.ui` renderer. The
-validator for the manifest + descriptor is the vendored gate: `node
-extension-kind-gate.mjs --package-root .` plus `npm pack --dry-run`; the `ui`
-block is additionally validated fail-closed by the extension-repo conformance
-gate (`scripts/extensions/conformance-gate.mjs`, `checkArtifactUi`).
+validator for the manifest + descriptor is the shared conformance check
+(`scripts/extensions/conformance-gate.mjs` in `cinatra-ai/cinatra`, which extension CI
+runs through `.github/workflows/extension-conformance-gate.yml`) plus
+`npm pack --dry-run`; the check validates the `ui` block fail-closed
+(`checkArtifactUi`). Run it locally with `node <core>/scripts/extensions/conformance-gate.mjs
+--package . --sdk-root <core>` (`<core>` is a checkout of `cinatra-ai/cinatra`).
 
 ## What an artifact extension IS (and is not)
 
@@ -363,8 +365,7 @@ cinatra-ai/cinatra.
 7. Write the matcher skill: IS/IS-NOT rubric, confidence bands aligned with the
    threshold, exact JSON output contract; register its catalog id in
    `skills.matchers`.
-8. Validate: `node extension-kind-gate.mjs --package-root .`, then the conformance
-   gate for a `ui` block, then `npm pack --dry-run` (tarball = `src/`, `skills/`,
+8. Validate: the shared conformance check (it covers a `ui` block), then `npm pack --dry-run` (tarball = `src/`, `skills/`,
    README, LICENSE, package.json, and any renderer/template files in `files`). Fix
    and re-run until green.
 9. Hand back to `extension-authoring` for the rest of the lifecycle.
