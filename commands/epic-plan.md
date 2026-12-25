@@ -99,9 +99,10 @@ never skip a phase because it "looks fine".
 
 ## 3. Codex convergence with code access — mandatory, never skipped
 
-1. Invoke the **`codex-pairing`** skill. Consume its pins (model, maximum
-   reasoning effort, read-only sandbox, STDIN-only invocation, capture-not-tail);
-   never fork them and never call `codex` directly.
+1. Invoke the **`codex-pairing`** skill. Use its read-only bridge, send
+   the prompt on standard input and capture the full verdict. Use the installed
+   Codex defaults for model and reasoning effort. Name the model printed by
+   this run in the trailer.
 2. One deliberate extension: run the round with its **working directory set to
    the target repository checkout**, so Codex greps the code and forms its own
    ground truth rather than critiquing the prompt. The bridge takes it directly
@@ -125,7 +126,8 @@ never skip a phase because it "looks fine".
      Codex's own evidence and reconverged — never presented as written.
 4. Fold in adoptions, rebut the rest honestly, re-stamp, and re-run the round if
    the plan changed materially (at most three rounds). Record the working
-   directory, sandbox, model, effort, round count and capture path in
+   directory, sandbox, reported model and effort (`null` if effort is absent),
+   round count and capture path in
    `## Convergence record`.
 
 ## 4. Approval gate — present, then STOP
@@ -197,12 +199,11 @@ never skip a phase because it "looks fine".
 | Top-level orchestration, plan assembly, revision incorporation | Fable, effort max |
 | Delegated codebase / project research lanes | Opus, explicit effort per dispatch |
 | Mechanical formatting and the approved GitHub mutations | Sonnet, explicit effort per dispatch |
-| Independent convergence | `codex-pairing` (model and effort as that skill pins them) |
+| Independent convergence | `codex-pairing` (installed Codex defaults) |
 
-Every dispatch names its model and effort explicitly — the initial run and each
+Every Claude dispatch sets its model and effort explicitly — the initial run and each
 revision round produce a routing trace the gate checks, and the `(top-level)`
-entry must be the orchestration pin. A dispatch that inherits an ambient default
-leaves the record unattributable.
+entry must be the orchestration pin.
 
 ## Never
 

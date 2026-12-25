@@ -350,15 +350,15 @@ function checkVerdict({ verdict, verdictPath, declaredCwd, declaredCapture, erro
   const checkoutRoot = declared && existsSync(declared) ? declared : null;
   const header = /^\[codex-bridge\][^\n]*$/m.exec(verdict);
   if (!header) {
-    errors.push("the captured verdict carries no `[codex-bridge]` header — an unheadered capture is not attributable to a pinned model, effort or sandbox");
+    errors.push("the captured verdict carries no `[codex-bridge]` header — the capture must identify the model and sandbox");
   } else {
     const line = header[0];
     // Both boundaries: `read-onlyish` must not satisfy it from the right, and a
     // decoy field (`decoy_sandbox=read-only` next to `sandbox=workspace-write`)
     // must not satisfy it from the left.
     if (!/(^|\s)sandbox=read-only(\s|$)/.test(line)) errors.push("the verdict header does not record `sandbox=read-only` — the convergence round must be provably advisory");
-    if (!/(^|\s)model=\S/.test(line) || !/(^|\s)model_reasoning_effort=\S/.test(line)) {
-      errors.push("the verdict header records no `model=` / `model_reasoning_effort=` — a capture the bridge did not write is not attributable to the pinned model and effort");
+    if (!/(^|\s)model=(?!null(?:\s|$))\S/.test(line) || !/(^|\s)model_reasoning_effort=\S/.test(line)) {
+      errors.push("the verdict header records no `model=` / `model_reasoning_effort=` — copy the model and effort from the run header");
     }
     const cwdMatch = /(?:^|\s)cwd=(\S+)/.exec(line);
     if (!cwdMatch) {
@@ -852,8 +852,8 @@ prompt.
 
 - Working directory: <absolute path to the target repository checkout>
 - Sandbox: read-only
-- Codex model: <as pinned by the bridge>
-- Reasoning effort: <as pinned by the bridge>
+- Codex model: <model printed by this run>
+- Reasoning effort: <effort printed by this run or null>
 - Rounds: 1
 - Verdict capture: <path to the captured verdict>
 
@@ -1034,7 +1034,7 @@ function selftest() {
   fail("a writable convergence sandbox", mut(base, "- Sandbox: read-only", "- Sandbox: workspace-write"), "must record `read-only`");
   fail("an unbounded round count", mut(base, "- Rounds: 1", "- Rounds: 7"), "must be between 1 and");
 
-  const verdict = `[codex-bridge] codex exec model=<pinned> model_reasoning_effort=max sandbox=read-only cwd=/checkout/target-repo
+  const verdict = `[codex-bridge] codex exec model=sample model_reasoning_effort=null sandbox=read-only cwd=/checkout/target-repo
 
 ## Independent code evidence
 
@@ -1108,7 +1108,7 @@ The plan matches the code.
     "a header with no model or effort",
     planWithRun,
     "reasoning_effort=",
-    { verdict: mut(verdict, "model=<pinned> model_reasoning_effort=max ", ""), verdictPath: "/captures/verdict.txt" },
+    { verdict: mut(verdict, "model=sample model_reasoning_effort=null ", ""), verdictPath: "/captures/verdict.txt" },
   );
   fail(
     "a contradiction dressed up as a clean bill of health",

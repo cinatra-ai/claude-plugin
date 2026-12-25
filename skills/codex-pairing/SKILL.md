@@ -77,23 +77,11 @@ there is exactly one definition.
   (`codex exec` defaults to a **writable** sandbox), so a convergence round can
   never write to the worktree it is reviewing.
 - Invoke via **STDIN only**, and always through the bridge
-  (`buildCodexArgs`/`runCodex` in `bin/lib/codex-bridge.cjs`), which pins the
-  sandbox, approval policy, model, and reasoning effort:
-  `codex exec --strict-config --skip-git-repo-check -s read-only -m gpt-5.6-sol -c model_reasoning_effort=max -c approval_policy="never" < prompt.txt`.
-  The `never` policy prevents ambient user configuration from opening an
-  approval path out of the read-only sandbox during an unattended run.
-  Passing the prompt as an argv **hangs** — never do it. The model tracks the
-  **latest Codex** — currently GPT-5.6 "sol" (`gpt-5.6-sol`), resolved from the
-  installed CLI, not a frozen guess — at **maximum reasoning effort**
-  (`model_reasoning_effort=max`: the CLI's model catalog lists this model's
-  levels as low/medium/high/xhigh/max/ultra, and `max` is the highest pure
-  reasoning tier — `ultra` adds automatic task delegation, which would break the
-  read-only, single-verdict, bounded-round contract, so `max` is pinned). Both flags are
-  **always applied** under `--strict-config`, never left to the CLI default. If
-  the installed CLI rejects the pinned model or effort — an invalid effort
-  *value*, or (thanks to `--strict-config`) an unrecognized config *key* such as
-  a future rename of `model_reasoning_effort` — the round **fails visibly**
-  (non-zero exit → `ok:false`) rather than silently downgrading to the default.
+  (`buildCodexArgs` and `runCodex` in `bin/lib/codex-bridge.cjs`). It runs
+  `codex exec --strict-config --skip-git-repo-check -s read-only -c approval_policy="never" < prompt.txt`.
+  Passing the prompt as an argument can hang the run.
+- Use the installed Codex defaults for model and reasoning effort. These can
+  change between runs. Name the model printed by that run in the trailer.
 - **Capture** the verdict to a file; **never** tail-pipe it (a tail-piped or
   filename-collided run is not a captured verdict).
 - At most **3** diff rounds. Adopt or rebut each finding; fold adoptions into the
@@ -158,32 +146,16 @@ convergence**, however green it reads.
 
 ## Mechanics
 
-The pack ships a bridge so the discipline cannot drift to a hanging argv call —
-and so every convergence round carries an explicit, auditable model + reasoning
-effort:
+Use `runCodex({ prompt, outputFile, cwd })` from `bin/lib/codex-bridge.cjs`.
+The bridge sends the prompt on standard input and saves both output streams
+in `outputFile`. It refuses model, effort and profile overrides, sandbox
+escalation and changes to the approval policy.
 
-```sh
-node "$HOME/.claude/dev-core/bin/lib/codex-bridge.cjs"   # buildCodexArgs / runCodex
-```
-
-`buildCodexArgs()` always emits the pinned `-s read-only`, `-m <model>`,
-`-c model_reasoning_effort=<effort>`, and `-c approval_policy="never"` flags —
-the latest Codex model (currently `gpt-5.6-sol`) at `max`, the maximum reasoning
-tier, in a read-only sandbox with no approval escalation path — under
-`--strict-config`, never falling back to the CLI defaults. A caller's `extraArgs`
-cannot escalate the sandbox, change the approval policy, or override the other
-pins — a last-write-wins override is rejected. A caller may harmlessly restate
-the approval pin as `-c approval_policy=never`, just as with `-s read-only`.
-`runCodex({ prompt, outputFile, cwd })` feeds the
-prompt on STDIN, writes the combined output to `outputFile` (capture-not-tail)
-with a first-line header recording the pinned model + effort + sandbox + approval
-policy + working directory, and returns
-`{ ok, code, model, reasoningEffort, sandbox, approvalPolicy, cwd, … }` so the
-captured verdict is attributable to a specific model, effort, approval policy,
-and TREE. A pinned model or effort the installed CLI
-rejects — an invalid effort value, or an unrecognized config key (`--strict-config`
-turns a silently-ignored key into a hard error) — surfaces as `ok:false` (a
-visible failure), never a silent downgrade.
+The first line of the capture and the result object record the model and
+reasoning effort from the opening Codex header, along with the sandbox,
+approval policy and working directory. Copy `model` and `reasoningEffort`
+from this run into the record. A missing effort is `null`. If Codex omits
+the model, the bridge returns `ok: false`. Use only successful runs.
 
 ## Issue-body mode (converge the issue TEXT, not a plan or diff)
 

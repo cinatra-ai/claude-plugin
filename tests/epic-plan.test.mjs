@@ -238,7 +238,7 @@ test("a read confined to open items is refused — closed items are the decision
 
 // --- 5. Codex code-access provenance -----------------------------------------
 
-const VERDICT = `[codex-bridge] codex exec model=<pinned> model_reasoning_effort=max sandbox=read-only cwd=/checkout/target-repo
+const VERDICT = `[codex-bridge] codex exec model=sample model_reasoning_effort=null sandbox=read-only cwd=/checkout/target-repo
 
 ## Independent code evidence
 
@@ -478,12 +478,13 @@ test("a ledger count must be a number, and an empty project is a real answer", (
 test("a forged verdict header does not pass for a real one", () => {
   const { text } = planWithRun(scratch());
   const v = (from, to) => ({ verdict: mut(VERDICT, from, to), verdictPath: "/captures/verdict.txt" });
+  assert.ok(reports(text, "model=", v("model=sample", "model=null")), "a missing model invalidates the run");
   assert.ok(reports(text, "sandbox=read-only", v("sandbox=read-only ", "sandbox=read-onlyish ")), "the value has to end where it claims to");
   assert.ok(
     reports(text, "sandbox=read-only", v("sandbox=read-only ", "sandbox=workspace-write decoy_sandbox=read-only ")),
     "a decoy field must not satisfy the check from the left",
   );
-  assert.ok(reports(text, "reasoning_effort=", v("model=<pinned> model_reasoning_effort=max ", "")), "a header without the pins is not attributable");
+  assert.ok(reports(text, "reasoning_effort=", v("model=sample model_reasoning_effort=null ", "")), "a header must identify the run");
   assert.ok(
     reports(text, "CONTRADICTS the plan", v("## Contradicted claims\n\nNone.", "## Contradicted claims\n\nNone of the plan's claims were confirmed; several are false.")),
     "\"None of the claims were confirmed\" is the opposite of a clean bill of health",
