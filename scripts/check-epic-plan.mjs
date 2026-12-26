@@ -343,7 +343,7 @@ function findCycle(slugs, edges) {
 }
 
 /** The captured Codex verdict must PROVE code access, not merely assert it. */
-function checkVerdict({ verdict, verdictPath, declaredCwd, declaredCapture, errors }) {
+function checkVerdict({ verdict, verdictPath, declaredCwd, declaredCapture, declaredModel, declaredEffort, errors }) {
   const declared = declaredCwd ? declaredCwd.replace(/`/g, "").trim() : "";
   // Only when the declared checkout is readable from where the gate runs; a plan
   // checked elsewhere (or in CI) simply skips the existence cross-check.
@@ -357,8 +357,19 @@ function checkVerdict({ verdict, verdictPath, declaredCwd, declaredCapture, erro
     // decoy field (`decoy_sandbox=read-only` next to `sandbox=workspace-write`)
     // must not satisfy it from the left.
     if (!/(^|\s)sandbox=read-only(\s|$)/.test(line)) errors.push("the verdict header does not record `sandbox=read-only` — the convergence round must be provably advisory");
-    if (!/(^|\s)model=(?!null(?:\s|$))\S/.test(line) || !/(^|\s)model_reasoning_effort=\S/.test(line)) {
+    // Values can contain spaces. Stop at the next bridge field.
+    const model = /(?:^|\s)model=(\S.*?)(?=\s+\w+=|$)/.exec(line)?.[1];
+    const effort = /(?:^|\s)model_reasoning_effort=(\S.*?)(?=\s+\w+=|$)/.exec(line)?.[1];
+    if (!model || model === "null" || !effort) {
       errors.push("the verdict header records no `model=` / `model_reasoning_effort=` — copy the model and effort from the run header");
+    }
+    for (const [label, recorded, actual] of [
+      ["Codex model", declaredModel, model],
+      ["Reasoning effort", declaredEffort, effort],
+    ]) {
+      if (recorded && actual && recorded !== actual) {
+        errors.push(`${label} differs — the plan declares \`${recorded}\` but the capture reports \`${actual}\``);
+      }
     }
     const cwdMatch = /(?:^|\s)cwd=(\S+)/.exec(line);
     if (!cwdMatch) {
@@ -647,7 +658,7 @@ export function checkPlan(text, { stage = "present", verdict = null, verdictPath
     errors.push(`\`- Rounds:\` must be between 1 and ${MAX_ROUNDS} — an unrecorded or unbounded round count is not a convergence`);
   }
   if (verdict !== null) {
-    checkVerdict({ verdict, verdictPath, declaredCwd: cwd, declaredCapture: capture, errors });
+    checkVerdict({ verdict, verdictPath, declaredCwd: cwd, declaredCapture: capture, declaredModel: convModel, declaredEffort: convEffort, errors });
   }
 
   // 10. approval binding
@@ -1052,7 +1063,11 @@ The plan matches the code.
 `;
   const planWithRun = restamp(
     mut(
-      mut(base, "- Working directory: <absolute path to the target repository checkout>", "- Working directory: /checkout/target-repo"),
+      mut(
+        base.replace("<model printed by this run>", "sample").replace("<effort printed by this run or null>", "null"),
+        "- Working directory: <absolute path to the target repository checkout>",
+        "- Working directory: /checkout/target-repo",
+      ),
       "- Verdict capture: <path to the captured verdict>",
       "- Verdict capture: /captures/verdict.txt",
     ),
@@ -1245,6 +1260,7 @@ function main(argv) {
     }
   }
   const { errors, info } = checkPlan(text, { stage, verdict, verdictPath: verdictFile });
+  if (verdict === null) console.log("Codex model and effort are declared, not compared (no verdict capture supplied).");
   if (errors.length) {
     console.error(`\nepic-plan gate REFUSED at stage '${stage}' (${errors.length} finding${errors.length === 1 ? "" : "s"}):`);
     for (const e of errors) console.error(`  - ${e}`);

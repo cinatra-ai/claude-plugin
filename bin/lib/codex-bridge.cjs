@@ -122,7 +122,9 @@ function assertNoPinnedOverride(extraArgs) {
 // Only the safety settings are fixed. The prompt travels over stdin.
 function buildCodexArgs(options = {}) {
   checkOptions(options);
-  const { extraArgs = [] } = options;
+  const supplied = "extraArgs" in options ? options.extraArgs : [];
+  if (!Array.isArray(supplied)) throw new TypeError("extraArgs must be an array of strings");
+  const extraArgs = [...supplied];
   for (const a of extraArgs) {
     if (typeof a !== "string") throw new Error("codex args must be strings");
   }
@@ -161,10 +163,10 @@ function afterOpeningDivider(stream) {
   return null;
 }
 
-// Codex normally writes its banner to stderr and repeats the verdict on stdout.
+// Only stderr can identify the run. The verdict on stdout can quote a banner.
 // Only read the opening block, even if the verdict reproduces a full banner.
-function readRunHeader(stderr, stdout) {
-  const body = afterOpeningDivider(stderr) ?? afterOpeningDivider(stdout) ?? "";
+function readRunHeader(stderr) {
+  const body = afterOpeningDivider(stderr) ?? "";
   const end = /^-{3,}[ \t]*$/m.exec(body);
   const block = end ? body.slice(0, end.index) : "";
   return {
@@ -212,7 +214,7 @@ function runCodex(options = {}) {
     cwd: resolvedCwd,
   });
   const timedOut = res.error && res.error.code === "ETIMEDOUT";
-  const { model, reasoningEffort } = readRunHeader(res.stderr || "", res.stdout || "");
+  const { model, reasoningEffort } = readRunHeader(res.stderr || "");
   const header = `[codex-bridge] codex exec model=${model} ${REASONING_EFFORT_CONFIG_KEY}=${reasoningEffort} sandbox=${PINNED_SANDBOX} approval_policy=${PINNED_APPROVAL_POLICY} cwd=${resolvedCwd}\n\n`;
   let combined = `${header}${res.stdout || ""}${res.stderr || ""}`;
   if (!model) combined += "\n[codex-bridge] Codex did not report a model in its header.\n";
@@ -235,6 +237,7 @@ function runCodex(options = {}) {
 
 module.exports = {
   buildCodexArgs,
+  readRunHeader,
   runCodex,
   REASONING_EFFORT_CONFIG_KEY,
   PINNED_APPROVAL_POLICY,

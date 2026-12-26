@@ -14,6 +14,7 @@ const bridge = require("../bin/lib/codex-bridge.cjs");
 
 const {
   buildCodexArgs,
+  readRunHeader,
   runCodex,
   PINNED_SANDBOX,
 } = bridge;
@@ -70,6 +71,20 @@ test("profile, effort and environment overrides are refused", () => {
   ]) {
     assert.throws(() => runCodex({ prompt: "test", outputFile: path.join(scratch(), "out"), bin: "/bin/false", ...options }), /installed Codex/);
   }
+});
+
+test("extraArgs rejects a Set and a string before execution", () => {
+  for (const extraArgs of [new Set(["--model", "other"]), "--model"]) {
+    assert.throws(() => buildCodexArgs({ extraArgs }), /array/i);
+  }
+});
+
+test("the bridge uses the same arguments it checked", () => {
+  let reads = 0;
+  const extraArgs = ["--json"];
+  Object.defineProperty(extraArgs, 0, { get: () => ++reads === 1 ? "--json" : "--model=other" });
+  assert.deepEqual(buildCodexArgs({ extraArgs }), [...buildCodexArgs(), "--json"]);
+  assert.equal(reads, 1);
 });
 
 test("buildCodexArgs rejects a non-string extra arg (prompt must ride STDIN, never argv)", () => {
@@ -234,12 +249,21 @@ test("the child receives the prompt on stdin and no model settings", (t) => {
   const { result, log } = capture(`
     echo '--------
 model: local
---------'
+--------' >&2
     echo "$@"
     echo "model env: $CODEX_MODEL"
     cat`);
   assert.equal(result.ok, true);
-  assert.ok(log.endsWith(buildCodexArgs().join(" ") + "\nmodel env: \nreview"));
+  assert.ok(log.endsWith(buildCodexArgs().join(" ") + "\nmodel env: \nreview--------\nmodel: local\n--------\n"));
+});
+
+test("a complete header on stdout alone cannot identify a run", () => {
+  const { result, log } = capture(`echo '${codexStderr}'`);
+  assert.equal(result.code, 0);
+  assert.equal(result.ok, false);
+  assert.equal(result.model, null);
+  assert.equal(result.reasoningEffort, null);
+  assert.match(log, /model=null model_reasoning_effort=null /);
 });
 
 test("the result and log use the first Codex header even with a fake header in stdout", () => {
@@ -270,20 +294,17 @@ for (const [name, prefix, expected] of [
   ["50,000 repetitions of ing\\nwarn", "warn" + "ing\nwarn".repeat(50_000) + "\nverdict\n", null],
 ]) {
   test(`opening header search handles ${name} within one second`, () => {
-    const dir = scratch();
-    const bin = fakeCodex(dir, "cat >&2");
-    const prompt = prefix + "---\nmodel: local\n---\n";
+    const stderr = prefix + "---\nmodel: local\n---\n";
     const start = performance.now();
-    const result = runCodex({ prompt, bin, outputFile: path.join(dir, "out") });
+    const result = readRunHeader(stderr);
     const elapsed = performance.now() - start;
-    assert.equal(result.code, 0);
     assert.equal(result.model, expected);
     assert.ok(elapsed < 1000, `header search took ${elapsed} ms`);
   });
 }
 
 test("missing effort stays null despite later header text", () => {
-  const { result, log } = capture("printf '%s\\r\\n' -------- 'model: 7' -------- -------- 'reasoning effort: fake' --------");
+  const { result, log } = capture("printf '%s\\r\\n' -------- 'model: 7' -------- -------- 'reasoning effort: fake' -------- >&2");
   assert.equal(result.ok, true);
   assert.equal(result.model, "7");
   assert.equal(result.reasoningEffort, null);
@@ -295,7 +316,7 @@ test("missing model fails even on exit zero and a later header cannot supply it"
     const { result, log } = capture(`echo '${head}
 --------
 model: fake
---------'`);
+--------' >&2`);
     assert.equal(result.code, 0);
     assert.equal(result.ok, false);
     assert.equal(result.model, null);
@@ -311,7 +332,7 @@ test("a failed run keeps its exit status and diagnostics", () => {
 });
 
 test("an incomplete header cannot identify a run", () => {
-  const { result } = capture("echo '--------\nmodel: unfinished'");
+  const { result } = capture("echo '--------\nmodel: unfinished' >&2");
   assert.equal(result.ok, false);
   assert.equal(result.model, null);
 });
@@ -319,7 +340,7 @@ test("an incomplete header cannot identify a run", () => {
 test("a timeout still invalidates the verdict", () => {
   const dir = scratch();
   const outputFile = path.join(dir, "timeout");
-  const bin = fakeCodex(dir, "echo '--------\nmodel: local\n--------'\nexec sleep 5");
+  const bin = fakeCodex(dir, "echo '--------\nmodel: local\n--------' >&2\nexec sleep 5");
   const result = runCodex({ prompt: "review", outputFile, bin, timeoutMs: 100 });
   assert.equal(result.timedOut, true);
   assert.equal(result.ok, false);
@@ -346,7 +367,7 @@ test("runCodex requires a non-empty prompt and an outputFile", () => {
 // the subprocess rather than merely being written into the header.
 function fakeCodexPwd(dir) {
   const p = path.join(dir, "codex-pwd.sh");
-  fs.writeFileSync(p, "#!/bin/sh\necho '--------\nmodel: local\n--------'\nprintf 'RAN-IN: %s\\n' \"$(pwd)\"\nexit 0\n", { mode: 0o755 });
+  fs.writeFileSync(p, "#!/bin/sh\necho '--------\nmodel: local\n--------' >&2\nprintf 'RAN-IN: %s\\n' \"$(pwd)\"\nexit 0\n", { mode: 0o755 });
   return p;
 }
 

@@ -255,9 +255,13 @@ None.
 The plan's claims match the code.
 `;
 
-function planWithRun(dir) {
+function runTemplate(model = "sample", effort = "null") {
+  return mut(mut(filledTemplate(), "<model printed by this run>", model), "<effort printed by this run or null>", effort);
+}
+
+function planWithRun(dir, model, effort) {
   const text = mut(
-    mut(filledTemplate(), "- Working directory: <absolute path to the target repository checkout>", "- Working directory: /checkout/target-repo"),
+    mut(runTemplate(model, effort), "- Working directory: <absolute path to the target repository checkout>", "- Working directory: /checkout/target-repo"),
     "- Verdict capture: <path to the captured verdict>",
     "- Verdict capture: /captures/verdict.txt",
   );
@@ -267,6 +271,32 @@ function planWithRun(dir) {
 test("a verdict proves code access: bridge header, read-only sandbox, the declared tree, and independent citations", () => {
   const { text } = planWithRun(scratch());
   assert.deepEqual(findings(text, { verdict: VERDICT, verdictPath: "/captures/verdict.txt" }), []);
+});
+
+for (const [field, model, effort, declared, captured] of [
+  ["model", "other", "null", "other", "sample"],
+  ["effort", "sample", "high", "high", "null"],
+]) {
+  test(`a different ${field} is refused with both values`, () => {
+    const { text } = planWithRun(scratch(), model, effort);
+    const errors = findings(text, { verdict: VERDICT });
+    assert.equal(errors.length, 1);
+    assert.ok(errors[0].includes(declared) && errors[0].includes(captured), errors[0]);
+  });
+}
+
+test("a matching model with spaces and a reported effort pass", () => {
+  const model = "vendor/Next:β+2 (preview)";
+  const { text } = planWithRun(scratch(), model, "medium");
+  const verdict = VERDICT.replace("sample", model).replace("effort=null", "effort=medium");
+  assert.deepEqual(findings(text, { verdict }), []);
+});
+
+test("without --verdict the gate discloses that model and effort are declared only", () => {
+  const { file } = planWithRun(scratch());
+  const r = gate(["--plan", file]);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /model and effort are declared, not compared/i);
 });
 
 test("a verdict without an \"Independent code evidence\" section is refused", () => {
@@ -355,7 +385,7 @@ test("a cited path that does not exist in the declared checkout is not evidence"
   const plan = stampedPlan(
     dir,
     mut(
-      mut(filledTemplate(), "- Working directory: <absolute path to the target repository checkout>", `- Working directory: ${checkout}`),
+      mut(runTemplate(), "- Working directory: <absolute path to the target repository checkout>", `- Working directory: ${checkout}`),
       "- Verdict capture: <path to the captured verdict>",
       "- Verdict capture: /captures/verdict.txt",
     ),
