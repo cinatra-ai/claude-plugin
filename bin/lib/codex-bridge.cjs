@@ -175,6 +175,20 @@ function readRunHeader(stderr) {
   };
 }
 
+const CAPTURE_FIELDS = Object.freeze(["model", REASONING_EFFORT_CONFIG_KEY, "sandbox", "approval_policy", "cwd"]);
+const CAPTURE_PREFIX = "[codex-bridge] codex exec ";
+
+function formatCaptureHeader({ model, reasoningEffort, cwd }) {
+  const values = {
+    model,
+    [REASONING_EFFORT_CONFIG_KEY]: reasoningEffort ?? null,
+    sandbox: PINNED_SANDBOX,
+    approval_policy: PINNED_APPROVAL_POLICY,
+    cwd,
+  };
+  return CAPTURE_PREFIX + CAPTURE_FIELDS.map(key => `${key}=${values[key]}`).join(" ") + "\n\n";
+}
+
 // Read-only/advisory; failures are surfaced, not thrown, so the caller can
 // decide. A timeout kills
 // the process (SIGKILL) and is reported as timedOut:true (ok:false) so the
@@ -215,7 +229,7 @@ function runCodex(options = {}) {
   });
   const timedOut = res.error && res.error.code === "ETIMEDOUT";
   const { model, reasoningEffort } = readRunHeader(res.stderr || "");
-  const header = `[codex-bridge] codex exec model=${model} ${REASONING_EFFORT_CONFIG_KEY}=${reasoningEffort} sandbox=${PINNED_SANDBOX} approval_policy=${PINNED_APPROVAL_POLICY} cwd=${resolvedCwd}\n\n`;
+  const header = formatCaptureHeader({ model, reasoningEffort, cwd: resolvedCwd });
   let combined = `${header}${res.stdout || ""}${res.stderr || ""}`;
   if (!model) combined += "\n[codex-bridge] Codex did not report a model in its header.\n";
   if (timedOut) {
@@ -236,6 +250,9 @@ function runCodex(options = {}) {
 }
 
 module.exports = {
+  CAPTURE_FIELDS,
+  CAPTURE_PREFIX,
+  formatCaptureHeader,
   buildCodexArgs,
   readRunHeader,
   runCodex,

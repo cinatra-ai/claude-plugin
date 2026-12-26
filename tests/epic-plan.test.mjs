@@ -35,7 +35,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { checkPlan, template, filledTemplate, planRevision } from "../scripts/check-epic-plan.mjs";
+import { formatCaptureHeader, readRunHeader } from "../bin/lib/codex-bridge.cjs";
+import { checkPlan, readCaptureHeader, template, filledTemplate, planRevision } from "../scripts/check-epic-plan.mjs";
 
 const GATE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts", "check-epic-plan.mjs");
 
@@ -238,9 +239,7 @@ test("a read confined to open items is refused — closed items are the decision
 
 // --- 5. Codex code-access provenance -----------------------------------------
 
-const VERDICT = `[codex-bridge] codex exec model=sample model_reasoning_effort=null sandbox=read-only cwd=/checkout/target-repo
-
-## Independent code evidence
+const VERDICT = formatCaptureHeader({ model: "sample", reasoningEffort: null, cwd: "/checkout/target-repo" }) + `## Independent code evidence
 
 Grepping the checkout myself: bin/lib/codex-bridge.cjs pins the read-only sandbox
 and records the working directory, and scripts/check-epic-plan.mjs computes the
@@ -290,6 +289,72 @@ test("a matching model with spaces and a reported effort pass", () => {
   const { text } = planWithRun(scratch(), model, "medium");
   const verdict = VERDICT.replace("sample", model).replace("effort=null", "effort=medium");
   assert.deepEqual(findings(text, { verdict }), []);
+});
+
+test("the gate reads the bridge's capture fields without losing value text", () => {
+  const long = "x".repeat(100_000);
+  const dir = scratch();
+  for (const [model, reasoningEffort, cwd] of [
+    [null, null, "/work"],
+    ["sample", undefined, "/work/My Project"],
+    ["vendor/Next revision=2", "auto level=3", "/work/a tag=2"],
+    ["a  b", "a\tb", "/work/a  b "],
+    ['"quoted model"', "'quoted effort'", '/work/"repo"'],
+    [long, long, "/work/" + long],
+    ["sample", null, "/work/a\rb\r"],
+  ]) {
+    const header = formatCaptureHeader({ model, reasoningEffort, cwd });
+    assert.deepEqual(readCaptureHeader(header), {
+      model: String(model), model_reasoning_effort: String(reasoningEffort ?? null),
+      sandbox: "read-only", approval_policy: "never", cwd,
+    });
+    if (model !== null) {
+      const plan = runTemplate(model, reasoningEffort ?? "null")
+        .replace("<absolute path to the target repository checkout>", "`" + cwd + "`");
+      const verdict = header + VERDICT.slice(VERDICT.indexOf("##"));
+      assert.deepEqual(findings(stampedPlan(dir, plan).text, { verdict }), []);
+    }
+  }
+  const run = readRunHeader("---\r\nmodel:   sample  \r\nreasoning effort:   \r\n---\r\n");
+  assert.deepEqual(run, { model: "sample", reasoningEffort: null });
+  const capture = formatCaptureHeader({ ...run, cwd: "/checkout/target-repo" });
+  assert.equal(capture, VERDICT.slice(0, VERDICT.indexOf("##")));
+  assert.deepEqual(findings(planWithRun(scratch()).text, { verdict: VERDICT.replaceAll("\n", "\r\n") }), []);
+});
+
+test("ambiguous delimiters and missing or reordered bridge fields are refused", () => {
+  const { text } = planWithRun(scratch());
+  for (const marker of ["model_reasoning_effort=", "sandbox=", "approval_policy=", "cwd="]) {
+    const verdict = mut(VERDICT, marker, marker + "decoy " + marker);
+    assert.ok(reports(text, "ambiguous", { verdict }), marker);
+  }
+  for (const replacement of ["sandbox=read-only", "approval_policy=never sandbox=read-only"]) {
+    const verdict = mut(VERDICT, "sandbox=read-only approval_policy=never", replacement);
+    assert.ok(reports(text, "approval_policy=", { verdict }));
+  }
+});
+
+test("model comparison includes assignments after spaces", () => {
+  const model = "vendor/Next revision=2";
+  const verdict = mut(VERDICT, "sample", model);
+  assert.deepEqual(findings(planWithRun(scratch(), model).text, { verdict }), []);
+  assert.ok(reports(planWithRun(scratch(), "vendor/Next").text, "Codex model differs", { verdict }));
+});
+
+test("working directory comparison includes the whole path", () => {
+  const cwd = "/work/My Project";
+  const { text } = stampedPlan(scratch(), runTemplate().replace("<absolute path to the target repository checkout>", cwd));
+  const verdict = mut(VERDICT, "/checkout/target-repo", cwd);
+  assert.deepEqual(findings(text, { verdict }), []);
+  assert.ok(reports(text, "does not describe this run", { verdict: verdict.replace(cwd, cwd + " extra") }));
+});
+
+test("missing models fail with and without a capture", () => {
+  for (const model of ["null", "", "  ", "NuLl", "UNDEFINED", "None", "unknown", "(nOnE)"]) {
+    const { text } = planWithRun(scratch(), model);
+    assert.ok(reports(text, "Codex model"), model);
+    assert.ok(reports(text, "model=", { verdict: mut(VERDICT, "sample", model) }), model);
+  }
 });
 
 test("without --verdict the gate discloses that model and effort are declared only", () => {
