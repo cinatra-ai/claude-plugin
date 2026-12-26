@@ -154,6 +154,7 @@ function afterOpeningDivider(stream) {
     if (/^-{3,}[ \t]*$/.test(line)) return stream.slice(offset);
     if (sawBanner || line.includes("\r")) return null;
     if (/^[ \t]*$/.test(line) || /^WARN/i.test(line)) continue;
+    if (line.startsWith("Reading prompt from stdin")) continue;
     if (!/^OpenAI Codex/i.test(line)) return null;
     sawBanner = true;
   }

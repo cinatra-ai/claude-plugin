@@ -27,7 +27,24 @@ function scratch() {
   return dir;
 }
 
-function fakeCodex(dir, script = "echo '--------\nmodel: local\n--------'") {
+const codexStderr = `Reading prompt from stdin...
+OpenAI Codex vX.Y.Z
+--------
+workdir: /some/folder
+model: gpt-6.3-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: medium
+reasoning summaries: none
+session id: 01a2afaf-d1ac-79e2-afbd-969e047840a4
+--------
+user
+<the prompt>
+codex
+<the answer>`;
+
+function fakeCodex(dir, script = `echo '${codexStderr}' >&2`) {
   const bin = path.join(dir, "codex.sh");
   fs.writeFileSync(bin, "#!/bin/sh\n" + script + "\n", { mode: 0o755 });
   return bin;
@@ -181,6 +198,31 @@ function capture(script) {
   const result = runCodex({ prompt: "review", outputFile, bin: fakeCodex(dir, script) });
   return { result, log: fs.readFileSync(outputFile, "utf8") };
 }
+
+test("Codex vX.Y.Z reports its model and effort on stderr with stdin input", () => {
+  const { result, log } = capture();
+  assert.equal(result.ok, true);
+  assert.equal(result.model, "gpt-6.3-astra");
+  assert.equal(result.reasoningEffort, "medium");
+  assert.match(log, /^\[codex-bridge\] codex exec model=gpt-6\.3-astra model_reasoning_effort=medium /);
+});
+
+test("the stdin notice can appear among blank lines and warnings", () => {
+  const output = codexStderr.replace("stdin...", "stdin\nWARNING: settings changed\n");
+  const { result } = capture(`echo 'WARNING: local settings
+
+${output}' >&2`);
+  assert.equal(result.model, "gpt-6.3-astra");
+});
+
+test("unrelated notices and text after the banner still invalidate the header", () => {
+  for (const output of [
+    codexStderr.replace("stdin", "file"),
+    codexStderr.replace("vX.Y.Z", "vX.Y.Z\nReading prompt from stdin..."),
+  ]) {
+    assert.equal(capture(`echo '${output}' >&2`).result.ok, false);
+  }
+});
 
 test("the child receives the prompt on stdin and no model settings", (t) => {
   const saved = process.env.CODEX_MODEL;
