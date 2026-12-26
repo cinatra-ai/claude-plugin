@@ -223,6 +223,23 @@ MERGE-SAFE'`);
   assert.match(log, /MERGE-SAFE/);
 });
 
+for (const [name, prefix, expected] of [
+  ["50,000 warning lines", "WARNING: settings changed\n".repeat(50_000), "local"],
+  ["50,000 repetitions of ing\\nwarn", "warn" + "ing\nwarn".repeat(50_000) + "\nverdict\n", null],
+]) {
+  test(`opening header search handles ${name} within one second`, () => {
+    const dir = scratch();
+    const bin = fakeCodex(dir, "cat >&2");
+    const prompt = prefix + "---\nmodel: local\n---\n";
+    const start = performance.now();
+    const result = runCodex({ prompt, bin, outputFile: path.join(dir, "out") });
+    const elapsed = performance.now() - start;
+    assert.equal(result.code, 0);
+    assert.equal(result.model, expected);
+    assert.ok(elapsed < 1000, `header search took ${elapsed} ms`);
+  });
+}
+
 test("missing effort stays null despite later header text", () => {
   const { result, log } = capture("printf '%s\\r\\n' -------- 'model: 7' -------- -------- 'reasoning effort: fake' --------");
   assert.equal(result.ok, true);

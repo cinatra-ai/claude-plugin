@@ -142,14 +142,28 @@ function buildCodexArgs(options = {}) {
 // override via `timeoutMs`.
 const DEFAULT_CODEX_TIMEOUT_MS = 15 * 60 * 1000;
 
+// Consume each complete line once. After the optional banner only a divider is valid.
+function afterOpeningDivider(stream) {
+  let offset = 0;
+  let sawBanner = false;
+  while (offset < stream.length) {
+    const newline = stream.indexOf("\n", offset);
+    if (newline === -1) return null;
+    const line = stream.slice(offset, newline).replace(/\r$/, "");
+    offset = newline + 1;
+    if (/^-{3,}[ \t]*$/.test(line)) return stream.slice(offset);
+    if (sawBanner || line.includes("\r")) return null;
+    if (/^[ \t]*$/.test(line) || /^WARN/i.test(line)) continue;
+    if (!/^OpenAI Codex/i.test(line)) return null;
+    sawBanner = true;
+  }
+  return null;
+}
+
 // Codex normally writes its banner to stderr and repeats the verdict on stdout.
 // Only read the opening block, even if the verdict reproduces a full banner.
 function readRunHeader(stderr, stdout) {
-  const opening = /^(?:[ \t]*\r?\n|WARN(?:ING)?[^\r\n]*\r?\n)*(?:OpenAI Codex[^\r\n]*\r?\n)?-{3,}[ \t]*\r?\n/i;
-  const stream = opening.test(stderr) ? stderr : stdout;
-  const start = opening.exec(stream);
-  if (!start) return { model: null, reasoningEffort: null };
-  const body = stream.slice(start[0].length);
+  const body = afterOpeningDivider(stderr) ?? afterOpeningDivider(stdout) ?? "";
   const end = /^-{3,}[ \t]*$/m.exec(body);
   const block = end ? body.slice(0, end.index) : "";
   return {
