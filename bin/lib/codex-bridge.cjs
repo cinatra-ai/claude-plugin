@@ -16,36 +16,6 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
-// The convergence run is pinned to an explicit model and reasoning effort so a
-// captured verdict is always attributable to a KNOWN model + effort — never the
-// CLI's ambient default (which can change under us and leaves a verdict
-// unattributable). The model tracks the latest Codex (currently GPT-5.6 "sol");
-// the id below was resolved from the installed CLI, not guessed.
-//
-// The effort is the maximum reasoning tier this model actually runs at. The
-// installed CLI's model catalog (`codex debug models`) reports this model's
-// supported reasoning levels, in ascending order, as low, medium, high, xhigh,
-// max, ultra — so xhigh is NOT the ceiling. `max` is described as "maximum
-// reasoning depth for the hardest problems"; `ultra` is that same maximum
-// reasoning PLUS automatic task delegation (a multi-agent mode). Delegation
-// would change this bridge's contract — read-only, advisory, a single captured
-// verdict, bounded rounds — so we pin `max`: the highest reasoning effort that
-// leaves the pairing mechanics unchanged. (Do NOT read the enum printed in a
-// truly-invalid value's error text as the ceiling: that message is a static
-// list that omits max/ultra, yet the model runs both — verified live, the pinned
-// invocation executes at `reasoning effort: max`. The authoritative source is
-// the per-model catalog, cross-checked against a real run.)
-//
-// These flags are ALWAYS applied, and always under `--strict-config`, so BOTH
-// failure shapes surface visibly (a non-zero exit → ok:false) instead of a
-// silent downgrade to the ambient default: an unsupported reasoning-effort VALUE
-// is rejected by the model (a non-zero exit), and an unrecognized config KEY
-// (e.g. a future CLI that renames or drops `model_reasoning_effort`) errors out
-// too — WITHOUT --strict-config the CLI silently ignores an unknown `-c` key,
-// which would leave the recorded header/result claiming a value the run never
-// actually applied.
-const PINNED_CODEX_MODEL = "gpt-5.6-sol";
-const PINNED_REASONING_EFFORT = "max";
 const REASONING_EFFORT_CONFIG_KEY = "model_reasoning_effort";
 
 // Approval policy is pinned under strict config so an ambient on-request policy
@@ -60,20 +30,22 @@ const PINNED_APPROVAL_POLICY = "never";
 // (the bare STDIN invocation this bridge replaced silently ran writable).
 const PINNED_SANDBOX = "read-only";
 
-// A caller must NOT change the pinned model, reasoning effort, or approval
-// policy — or escalate the pinned sandbox — through extraArgs. The CLI applies a
-// later `-m`/`-c <key>=`/`-s` on a last-write-wins basis, so a trailing override
-// would silently defeat the pin while the recorded header + result still claim
-// the pinned values — a misattributed verdict (or, for the sandbox, a silently-
-// writable "read-only" run), the exact failure these pins exist to prevent. So
-// reject any extraArg that changes the model, a pinned config key, the approval
-// policy, or the sandbox, in every short/long/attached/`=`-joined form the CLI
-// accepts. Redundant `-c approval_policy=never` and `-s read-only` restatements
-// are harmless and allowed; any other value — and the value-less sandbox-
-// escalating flags below — is an escalation and is rejected.
-const MODEL_FLAGS = new Set(["-m", "--model"]);
+const DEFAULTS_ERROR = "Use the installed Codex defaults without overriding the model, reasoning effort or profile.";
+const DEFAULT_KEYS = new Set([
+  "model", "profile", "profiles", "effort", "reasoning_effort", REASONING_EFFORT_CONFIG_KEY,
+  "reasoningEffort", "modelReasoningEffort", "model_provider", "review_model",
+]);
+const DEFAULT_ENV = /^(?:CODEX|OPENAI)_(?:MODEL(?:_NAME)?|(?:MODEL_)?(?:REASONING_)?EFFORT|PROFILE)$/i;
+
+function checkOptions(options) {
+  if (Object.keys(options).some(key => DEFAULT_KEYS.has(key) || DEFAULT_ENV.test(key))
+      || Object.keys(options.env || {}).some(key => DEFAULT_ENV.test(key))) {
+    throw new Error(DEFAULTS_ERROR);
+  }
+}
+
 const CONFIG_FLAGS = new Set(["-c", "--config"]);
-const PINNED_CONFIG_KEYS = new Set(["model", REASONING_EFFORT_CONFIG_KEY, "approval_policy", "sandbox_mode"]);
+const PINNED_CONFIG_KEYS = new Set(["approval_policy", "sandbox_mode"]);
 const APPROVAL_FLAGS = new Set(["-a", "--ask-for-approval"]);
 const SANDBOX_FLAGS = new Set(["-s", "--sandbox"]);
 // Value-less flags that escalate away from the pinned read-only sandbox or drop
@@ -94,13 +66,13 @@ const SANDBOX_ESCALATING_FLAGS = new Set([
 function assertNoPinnedOverride(extraArgs) {
   for (let i = 0; i < extraArgs.length; i++) {
     const a = extraArgs[i];
-    // Model override: `-m x` / `--model x` / `--model=x` / `-mx`.
-    if (MODEL_FLAGS.has(a) || a.startsWith("--model=") || /^-m.+/.test(a)) {
-      throw new Error("codex-bridge: the model is pinned — extraArgs must not set -m/--model");
+    if (/^-[mp]|^--(?:model|profile|effort|reasoning-effort|model-reasoning-effort|oss|local-provider)(?:=|$)/.test(a)
+        || DEFAULT_ENV.test(a.replace(/^--env=/, "").split("=", 1)[0])) {
+      throw new Error(DEFAULTS_ERROR);
     }
     // Config override: extract the `key=value` payload whether it is the next
     // token (`-c key=v`), `=`-joined (`--config=key=v`, `-c=key=v`), or attached
-    // (`-ckey=v`), then reject only when the key is one we pin.
+    // (`-ckey=v`), then check the key.
     let payload = null;
     if (CONFIG_FLAGS.has(a)) payload = extraArgs[i + 1];
     else if (a.startsWith("--config=")) payload = a.slice("--config=".length);
@@ -108,6 +80,9 @@ function assertNoPinnedOverride(extraArgs) {
     else if (/^-c.+/.test(a)) payload = a.slice(2);
     if (payload != null) {
       const key = String(payload).split("=", 1)[0].trim();
+      if (key.split(".").some(part => DEFAULT_KEYS.has(part.trim().replace(/["']/g, "")) || DEFAULT_ENV.test(part.trim()))) {
+        throw new Error(DEFAULTS_ERROR);
+      }
       const value = String(payload).slice(String(payload).indexOf("=") + 1).trim();
       const restatesApprovalPin = key === "approval_policy"
         && [PINNED_APPROVAL_POLICY, `"${PINNED_APPROVAL_POLICY}"`, `'${PINNED_APPROVAL_POLICY}'`].includes(value);
@@ -144,32 +119,21 @@ function assertNoPinnedOverride(extraArgs) {
   }
 }
 
-// Build the argv for a codex exec convergence run. The prompt is supplied on
-// STDIN by the caller — it is NEVER placed in this argv. Throws if a caller
-// tries to smuggle a prompt as an argument, or to override the pinned model /
-// reasoning effort / approval policy via extraArgs.
-function buildCodexArgs({ extraArgs = [] } = {}) {
+// Only the safety settings are fixed. The prompt travels over stdin.
+function buildCodexArgs(options = {}) {
+  checkOptions(options);
+  const supplied = "extraArgs" in options ? options.extraArgs : [];
+  if (!Array.isArray(supplied)) throw new TypeError("extraArgs must be an array of strings");
+  const extraArgs = [...supplied];
   for (const a of extraArgs) {
     if (typeof a !== "string") throw new Error("codex args must be strings");
   }
   assertNoPinnedOverride(extraArgs);
-  // The prompt is read from stdin; --skip-git-repo-check lets it run in a
-  // scratch dir that is not a git repo. --strict-config makes an unrecognized
-  // pinned config key a HARD error (so a renamed/dropped key cannot be silently
-  // ignored — the fail-closed guarantee this pin exists to give). `-s read-only`
-  // pins the advisory sandbox (codex must not write to the worktree it reviews;
-  // exec defaults to writable). `approval_policy="never"` prevents ambient user
-  // configuration from opening an approval path out of that sandbox. The pinned
-  // sandbox + model + reasoning effort + approval policy are emitted
-  // unconditionally (not folded into caller-supplied extraArgs) so no invocation
-  // path can bypass a pin.
   return [
     "exec",
     "--strict-config",
     "--skip-git-repo-check",
     "-s", PINNED_SANDBOX,
-    "-m", PINNED_CODEX_MODEL,
-    "-c", `${REASONING_EFFORT_CONFIG_KEY}=${PINNED_REASONING_EFFORT}`,
     "-c", `approval_policy="${PINNED_APPROVAL_POLICY}"`,
     ...extraArgs,
   ];
@@ -180,8 +144,51 @@ function buildCodexArgs({ extraArgs = [] } = {}) {
 // override via `timeoutMs`.
 const DEFAULT_CODEX_TIMEOUT_MS = 15 * 60 * 1000;
 
-// Run codex with the prompt on STDIN and capture stdout/stderr to a file.
-// Returns { ok, code, outputFile, timedOut, cwd, sandbox, approvalPolicy }.
+// Consume each complete line once. After the optional banner only a divider is valid.
+function afterOpeningDivider(stream) {
+  let offset = 0;
+  let sawBanner = false;
+  while (offset < stream.length) {
+    const newline = stream.indexOf("\n", offset);
+    if (newline === -1) return null;
+    const line = stream.slice(offset, newline).replace(/\r$/, "");
+    offset = newline + 1;
+    if (/^-{3,}[ \t]*$/.test(line)) return stream.slice(offset);
+    if (sawBanner || line.includes("\r")) return null;
+    if (/^[ \t]*$/.test(line) || /^WARN/i.test(line)) continue;
+    if (line.startsWith("Reading prompt from stdin")) continue;
+    if (!/^OpenAI Codex/i.test(line)) return null;
+    sawBanner = true;
+  }
+  return null;
+}
+
+// Only stderr can identify the run. The verdict on stdout can quote a banner.
+// Only read the opening block, even if the verdict reproduces a full banner.
+function readRunHeader(stderr) {
+  const body = afterOpeningDivider(stderr) ?? "";
+  const end = /^-{3,}[ \t]*$/m.exec(body);
+  const block = end ? body.slice(0, end.index) : "";
+  return {
+    model: /^[ \t]*model:(.*)$/mi.exec(block)?.[1].trim() || null,
+    reasoningEffort: /^[ \t]*reasoning effort:(.*)$/mi.exec(block)?.[1].trim() || null,
+  };
+}
+
+const CAPTURE_FIELDS = Object.freeze(["model", REASONING_EFFORT_CONFIG_KEY, "sandbox", "approval_policy", "cwd"]);
+const CAPTURE_PREFIX = "[codex-bridge] codex exec ";
+
+function formatCaptureHeader({ model, reasoningEffort, cwd }) {
+  const values = {
+    model,
+    [REASONING_EFFORT_CONFIG_KEY]: reasoningEffort ?? null,
+    sandbox: PINNED_SANDBOX,
+    approval_policy: PINNED_APPROVAL_POLICY,
+    cwd,
+  };
+  return CAPTURE_PREFIX + CAPTURE_FIELDS.map(key => `${key}=${values[key]}`).join(" ") + "\n\n";
+}
+
 // Read-only/advisory; failures are surfaced, not thrown, so the caller can
 // decide. A timeout kills
 // the process (SIGKILL) and is reported as timedOut:true (ok:false) so the
@@ -195,7 +202,8 @@ const DEFAULT_CODEX_TIMEOUT_MS = 15 * 60 * 1000;
 // (the same reason the model and effort are recorded). A cwd that does not
 // exist, or is not a directory, is a HARD failure: silently falling back to the
 // caller's directory would produce a verdict about the wrong tree.
-function runCodex({ prompt, outputFile, extraArgs = [], bin = "codex", timeoutMs = DEFAULT_CODEX_TIMEOUT_MS, cwd = process.cwd() } = {}) {
+function runCodex(options = {}) {
+  const { prompt, outputFile, bin = "codex", timeoutMs = DEFAULT_CODEX_TIMEOUT_MS, cwd = process.cwd() } = options;
   if (typeof prompt !== "string" || prompt.length === 0) {
     throw new Error("runCodex: a non-empty prompt string is required (passed on STDIN)");
   }
@@ -209,8 +217,9 @@ function runCodex({ prompt, outputFile, extraArgs = [], bin = "codex", timeoutMs
     throw new Error(`runCodex: cwd '${resolvedCwd}' cannot be read (${err.code || err.message}) — a convergence round must run in the tree it reviews, never a fallback`);
   }
   if (!cwdStat.isDirectory()) throw new Error(`runCodex: cwd '${resolvedCwd}' is not a directory`);
-  const args = buildCodexArgs({ extraArgs });
+  const args = buildCodexArgs(options);
   const res = spawnSync(bin, args, {
+    env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !DEFAULT_ENV.test(key))),
     input: prompt,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
@@ -219,27 +228,21 @@ function runCodex({ prompt, outputFile, extraArgs = [], bin = "codex", timeoutMs
     cwd: resolvedCwd,
   });
   const timedOut = res.error && res.error.code === "ETIMEDOUT";
-  // Record the pinned model + effort — and the approval policy, sandbox, and
-  // working directory the run actually used — alongside the captured verdict,
-  // so the verdict is attributable to a specific model, effort, approval policy,
-  // sandbox and TREE. A header is
-  // prepended to the captured file (the raw stdout/stderr follows intact) and
-  // the same values are returned to the caller. Under --strict-config an ok:true
-  // run is proof the pins were applied (an unrecognized key/value would have
-  // hard-failed), so these values are the ones the run actually ran with.
-  const header = `[codex-bridge] codex exec model=${PINNED_CODEX_MODEL} ${REASONING_EFFORT_CONFIG_KEY}=${PINNED_REASONING_EFFORT} sandbox=${PINNED_SANDBOX} approval_policy=${PINNED_APPROVAL_POLICY} cwd=${resolvedCwd}\n\n`;
+  const { model, reasoningEffort } = readRunHeader(res.stderr || "");
+  const header = formatCaptureHeader({ model, reasoningEffort, cwd: resolvedCwd });
   let combined = `${header}${res.stdout || ""}${res.stderr || ""}`;
+  if (!model) combined += "\n[codex-bridge] Codex did not report a model in its header.\n";
   if (timedOut) {
     combined += `\n[codex-bridge] TIMEOUT after ${timeoutMs}ms — process killed (SIGKILL). Verdict is NOT trustworthy.\n`;
   }
   fs.writeFileSync(outputFile, combined);
   return {
-    ok: res.status === 0 && !timedOut,
+    ok: res.status === 0 && !timedOut && model !== null,
     code: res.status,
     outputFile,
     timedOut: Boolean(timedOut),
-    model: PINNED_CODEX_MODEL,
-    reasoningEffort: PINNED_REASONING_EFFORT,
+    model,
+    reasoningEffort,
     sandbox: PINNED_SANDBOX,
     approvalPolicy: PINNED_APPROVAL_POLICY,
     cwd: resolvedCwd,
@@ -247,10 +250,12 @@ function runCodex({ prompt, outputFile, extraArgs = [], bin = "codex", timeoutMs
 }
 
 module.exports = {
+  CAPTURE_FIELDS,
+  CAPTURE_PREFIX,
+  formatCaptureHeader,
   buildCodexArgs,
+  readRunHeader,
   runCodex,
-  PINNED_CODEX_MODEL,
-  PINNED_REASONING_EFFORT,
   REASONING_EFFORT_CONFIG_KEY,
   PINNED_APPROVAL_POLICY,
   PINNED_SANDBOX,

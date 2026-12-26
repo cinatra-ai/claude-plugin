@@ -35,7 +35,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { checkPlan, template, filledTemplate, planRevision } from "../scripts/check-epic-plan.mjs";
+import { formatCaptureHeader, readRunHeader } from "../bin/lib/codex-bridge.cjs";
+import { checkPlan, readCaptureHeader, template, filledTemplate, planRevision } from "../scripts/check-epic-plan.mjs";
 
 const GATE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts", "check-epic-plan.mjs");
 
@@ -238,9 +239,7 @@ test("a read confined to open items is refused — closed items are the decision
 
 // --- 5. Codex code-access provenance -----------------------------------------
 
-const VERDICT = `[codex-bridge] codex exec model=<pinned> model_reasoning_effort=max sandbox=read-only cwd=/checkout/target-repo
-
-## Independent code evidence
+const VERDICT = formatCaptureHeader({ model: "sample", reasoningEffort: null, cwd: "/checkout/target-repo" }) + `## Independent code evidence
 
 Grepping the checkout myself: bin/lib/codex-bridge.cjs pins the read-only sandbox
 and records the working directory, and scripts/check-epic-plan.mjs computes the
@@ -255,9 +254,13 @@ None.
 The plan's claims match the code.
 `;
 
-function planWithRun(dir) {
+function runTemplate(model = "sample", effort = "null") {
+  return mut(mut(filledTemplate(), "<model printed by this run>", model), "<effort printed by this run or null>", effort);
+}
+
+function planWithRun(dir, model, effort) {
   const text = mut(
-    mut(filledTemplate(), "- Working directory: <absolute path to the target repository checkout>", "- Working directory: /checkout/target-repo"),
+    mut(runTemplate(model, effort), "- Working directory: <absolute path to the target repository checkout>", "- Working directory: /checkout/target-repo"),
     "- Verdict capture: <path to the captured verdict>",
     "- Verdict capture: /captures/verdict.txt",
   );
@@ -267,6 +270,98 @@ function planWithRun(dir) {
 test("a verdict proves code access: bridge header, read-only sandbox, the declared tree, and independent citations", () => {
   const { text } = planWithRun(scratch());
   assert.deepEqual(findings(text, { verdict: VERDICT, verdictPath: "/captures/verdict.txt" }), []);
+});
+
+for (const [field, model, effort, declared, captured] of [
+  ["model", "other", "null", "other", "sample"],
+  ["effort", "sample", "high", "high", "null"],
+]) {
+  test(`a different ${field} is refused with both values`, () => {
+    const { text } = planWithRun(scratch(), model, effort);
+    const errors = findings(text, { verdict: VERDICT });
+    assert.equal(errors.length, 1);
+    assert.ok(errors[0].includes(declared) && errors[0].includes(captured), errors[0]);
+  });
+}
+
+test("a matching model with spaces and a reported effort pass", () => {
+  const model = "vendor/Next:β+2 (preview)";
+  const { text } = planWithRun(scratch(), model, "medium");
+  const verdict = VERDICT.replace("sample", model).replace("effort=null", "effort=medium");
+  assert.deepEqual(findings(text, { verdict }), []);
+});
+
+test("the gate reads the bridge's capture fields without losing value text", () => {
+  const long = "x".repeat(100_000);
+  const dir = scratch();
+  for (const [model, reasoningEffort, cwd] of [
+    [null, null, "/work"],
+    ["sample", undefined, "/work/My Project"],
+    ["vendor/Next revision=2", "auto level=3", "/work/a tag=2"],
+    ["a  b", "a\tb", "/work/a  b "],
+    ['"quoted model"', "'quoted effort'", '/work/"repo"'],
+    [long, long, "/work/" + long],
+    ["sample", null, "/work/a\rb\r"],
+  ]) {
+    const header = formatCaptureHeader({ model, reasoningEffort, cwd });
+    assert.deepEqual(readCaptureHeader(header), {
+      model: String(model), model_reasoning_effort: String(reasoningEffort ?? null),
+      sandbox: "read-only", approval_policy: "never", cwd,
+    });
+    if (model !== null) {
+      const plan = runTemplate(model, reasoningEffort ?? "null")
+        .replace("<absolute path to the target repository checkout>", "`" + cwd + "`");
+      const verdict = header + VERDICT.slice(VERDICT.indexOf("##"));
+      assert.deepEqual(findings(stampedPlan(dir, plan).text, { verdict }), []);
+    }
+  }
+  const run = readRunHeader("---\r\nmodel:   sample  \r\nreasoning effort:   \r\n---\r\n");
+  assert.deepEqual(run, { model: "sample", reasoningEffort: null });
+  const capture = formatCaptureHeader({ ...run, cwd: "/checkout/target-repo" });
+  assert.equal(capture, VERDICT.slice(0, VERDICT.indexOf("##")));
+  assert.deepEqual(findings(planWithRun(scratch()).text, { verdict: VERDICT.replaceAll("\n", "\r\n") }), []);
+});
+
+test("ambiguous delimiters and missing or reordered bridge fields are refused", () => {
+  const { text } = planWithRun(scratch());
+  for (const marker of ["model_reasoning_effort=", "sandbox=", "approval_policy=", "cwd="]) {
+    const verdict = mut(VERDICT, marker, marker + "decoy " + marker);
+    assert.ok(reports(text, "ambiguous", { verdict }), marker);
+  }
+  for (const replacement of ["sandbox=read-only", "approval_policy=never sandbox=read-only"]) {
+    const verdict = mut(VERDICT, "sandbox=read-only approval_policy=never", replacement);
+    assert.ok(reports(text, "approval_policy=", { verdict }));
+  }
+});
+
+test("model comparison includes assignments after spaces", () => {
+  const model = "vendor/Next revision=2";
+  const verdict = mut(VERDICT, "sample", model);
+  assert.deepEqual(findings(planWithRun(scratch(), model).text, { verdict }), []);
+  assert.ok(reports(planWithRun(scratch(), "vendor/Next").text, "Codex model differs", { verdict }));
+});
+
+test("working directory comparison includes the whole path", () => {
+  const cwd = "/work/My Project";
+  const { text } = stampedPlan(scratch(), runTemplate().replace("<absolute path to the target repository checkout>", cwd));
+  const verdict = mut(VERDICT, "/checkout/target-repo", cwd);
+  assert.deepEqual(findings(text, { verdict }), []);
+  assert.ok(reports(text, "does not describe this run", { verdict: verdict.replace(cwd, cwd + " extra") }));
+});
+
+test("missing models fail with and without a capture", () => {
+  for (const model of ["null", "", "  ", "NuLl", "UNDEFINED", "None", "unknown", "(nOnE)"]) {
+    const { text } = planWithRun(scratch(), model);
+    assert.ok(reports(text, "Codex model"), model);
+    assert.ok(reports(text, "model=", { verdict: mut(VERDICT, "sample", model) }), model);
+  }
+});
+
+test("without --verdict the gate discloses that model and effort are declared only", () => {
+  const { file } = planWithRun(scratch());
+  const r = gate(["--plan", file]);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /model and effort are declared, not compared/i);
 });
 
 test("a verdict without an \"Independent code evidence\" section is refused", () => {
@@ -355,7 +450,7 @@ test("a cited path that does not exist in the declared checkout is not evidence"
   const plan = stampedPlan(
     dir,
     mut(
-      mut(filledTemplate(), "- Working directory: <absolute path to the target repository checkout>", `- Working directory: ${checkout}`),
+      mut(runTemplate(), "- Working directory: <absolute path to the target repository checkout>", `- Working directory: ${checkout}`),
       "- Verdict capture: <path to the captured verdict>",
       "- Verdict capture: /captures/verdict.txt",
     ),
@@ -478,12 +573,13 @@ test("a ledger count must be a number, and an empty project is a real answer", (
 test("a forged verdict header does not pass for a real one", () => {
   const { text } = planWithRun(scratch());
   const v = (from, to) => ({ verdict: mut(VERDICT, from, to), verdictPath: "/captures/verdict.txt" });
+  assert.ok(reports(text, "model=", v("model=sample", "model=null")), "a missing model invalidates the run");
   assert.ok(reports(text, "sandbox=read-only", v("sandbox=read-only ", "sandbox=read-onlyish ")), "the value has to end where it claims to");
   assert.ok(
     reports(text, "sandbox=read-only", v("sandbox=read-only ", "sandbox=workspace-write decoy_sandbox=read-only ")),
     "a decoy field must not satisfy the check from the left",
   );
-  assert.ok(reports(text, "reasoning_effort=", v("model=<pinned> model_reasoning_effort=max ", "")), "a header without the pins is not attributable");
+  assert.ok(reports(text, "reasoning_effort=", v("model=sample model_reasoning_effort=null ", "")), "a header must identify the run");
   assert.ok(
     reports(text, "CONTRADICTS the plan", v("## Contradicted claims\n\nNone.", "## Contradicted claims\n\nNone of the plan's claims were confirmed; several are false.")),
     "\"None of the claims were confirmed\" is the opposite of a clean bill of health",

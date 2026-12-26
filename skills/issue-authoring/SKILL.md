@@ -39,7 +39,7 @@ creates rather than reimplementing any of it inline.
 
 > Composes the pack's existing doctrine rather than restating it: `grounding`
 > owns premise verification (pre-create mode), `codex-pairing` owns the
-> convergence mechanics and the model/effort pins, `source-leak-discipline` owns
+> convergence procedure and run records, `source-leak-discipline` owns
 > the leak partition. This skill owns the ORDER, the idempotency contract, and
 > the GitHub mechanics (create, board, link, verify).
 
@@ -118,9 +118,10 @@ correction — do not file the intent as written.
 Invoke **`codex-pairing`** in issue-body mode with the FULL proposed title and
 body — never a summary of it — and the exact question: is this grounded,
 unambiguous, correctly scoped to the right repo, and free of stale premises or
-leak-unsafe content? Consume that skill's pins (model, reasoning effort,
-read-only sandbox, STDIN-only invocation, capture-not-tail); never fork them and
-never invoke `codex` directly here.
+leak-unsafe content? Use the read-only bridge in that skill. Send the prompt
+on standard input and capture the full verdict. Use the installed Codex
+defaults for model and reasoning effort. Name the model printed by the run
+in the trailer.
 
 Where the body makes a claim about code, run the round with its working directory
 set to the checkout of the repo the claim is about, so Codex grounds the claim
@@ -246,5 +247,5 @@ than verified state is not a report.
 Mechanical, well-specified steps (formatting a body from an approved plan,
 running the create/board/link mutations) run on a small model at an explicit
 effort; the judgment steps (dedup interpretation, grounding, body synthesis) run
-on a capable one. Every dispatch names its model and its effort explicitly —
-inheriting an ambient default leaves the record unattributable.
+on a capable one. Set the model and effort explicitly for each Claude dispatch.
+For Codex, record the values the run printed, using `null` for omitted effort.

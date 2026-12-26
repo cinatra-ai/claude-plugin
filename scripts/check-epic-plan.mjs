@@ -81,6 +81,10 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
+import {
+  CAPTURE_FIELDS, CAPTURE_PREFIX, REASONING_EFFORT_CONFIG_KEY, PINNED_SANDBOX, formatCaptureHeader,
+} from "../bin/lib/codex-bridge.cjs";
+
 const STAGES = new Set(["present", "create"]);
 
 const REQUIRED_SECTIONS = [
@@ -245,7 +249,8 @@ function bullets(body) {
 
 /** The value of a `- <label>: <value>` bullet (label may be bold-wrapped). */
 function field(body, label) {
-  const re = new RegExp(`^[ \\t]*[-*][ \\t]+\\**${label}\\**:[ \\t]*(.*)$`, "i");
+  // A checkout path can contain a literal CR within a Markdown line.
+  const re = new RegExp(`^[ \\t]*[-*][ \\t]+\\**${label}\\**:[ \\t]*(.*)$`, label === "Working directory" ? "is" : "i");
   for (const line of body) {
     const m = re.exec(line);
     if (m) return m[1].trim();
@@ -342,29 +347,62 @@ function findCycle(slugs, edges) {
   return found;
 }
 
+const missingModel = (value) => !value?.trim() || /^(?:null|undefined|none|unknown|\(none\))$/i.test(value.trim());
+
+export function readCaptureHeader(verdict) {
+  // The bridge uses LF twice. Only strip a final CR if both lines use CRLF,
+  // since a directory name can itself contain or end in a carriage return.
+  const newline = verdict.indexOf("\n");
+  const crlf = verdict.startsWith("\r\n\r\n", newline - 1);
+  const line = newline < 0 ? verdict : verdict.slice(0, crlf ? newline - 1 : newline);
+  const first = CAPTURE_PREFIX + CAPTURE_FIELDS[0] + "=";
+  if (!line.startsWith(first)) {
+    return { error: "the captured verdict carries no `[codex-bridge]` header with model= and model_reasoning_effort= in bridge order" };
+  }
+
+  const fields = {};
+  let start = first.length;
+  for (const [i, key] of CAPTURE_FIELDS.entries()) {
+    const next = CAPTURE_FIELDS[i + 1];
+    const marker = next ? ` ${next}=` : "";
+    const end = next ? line.indexOf(marker, start) : line.length;
+    if (end < 0) return { error: `verdict header is missing ${next}= after ${key}=` };
+    fields[key] = line.slice(start, end);
+    // If we stopped inside the preceding value, its real delimiter is
+    // repeated in this field. Either split would satisfy the field order.
+    if (i > 0 && fields[key].includes(` ${key}=`)) {
+      return { error: `ambiguous verdict header — repeated ${key}= delimiter` };
+    }
+    start = end + marker.length;
+  }
+  return fields;
+}
+
 /** The captured Codex verdict must PROVE code access, not merely assert it. */
-function checkVerdict({ verdict, verdictPath, declaredCwd, declaredCapture, errors }) {
-  const declared = declaredCwd ? declaredCwd.replace(/`/g, "").trim() : "";
+function checkVerdict({ verdict, verdictPath, declaredCwd, declaredCapture, declaredModel, declaredEffort, errors }) {
+  const declared = (declaredCwd ?? "").replace(/^`(.*)`$/s, "$1");
   // Only when the declared checkout is readable from where the gate runs; a plan
   // checked elsewhere (or in CI) simply skips the existence cross-check.
   const checkoutRoot = declared && existsSync(declared) ? declared : null;
-  const header = /^\[codex-bridge\][^\n]*$/m.exec(verdict);
-  if (!header) {
-    errors.push("the captured verdict carries no `[codex-bridge]` header — an unheadered capture is not attributable to a pinned model, effort or sandbox");
+  const header = readCaptureHeader(verdict);
+  if (header.error) {
+    errors.push(header.error);
   } else {
-    const line = header[0];
-    // Both boundaries: `read-onlyish` must not satisfy it from the right, and a
-    // decoy field (`decoy_sandbox=read-only` next to `sandbox=workspace-write`)
-    // must not satisfy it from the left.
-    if (!/(^|\s)sandbox=read-only(\s|$)/.test(line)) errors.push("the verdict header does not record `sandbox=read-only` — the convergence round must be provably advisory");
-    if (!/(^|\s)model=\S/.test(line) || !/(^|\s)model_reasoning_effort=\S/.test(line)) {
-      errors.push("the verdict header records no `model=` / `model_reasoning_effort=` — a capture the bridge did not write is not attributable to the pinned model and effort");
+    const { model, [REASONING_EFFORT_CONFIG_KEY]: effort, sandbox, cwd } = header;
+    if (sandbox !== PINNED_SANDBOX) errors.push("the verdict header does not record `sandbox=read-only` — the convergence round must be provably advisory");
+    if (missingModel(model)) errors.push("the verdict header records no usable `model=` — copy the model from a successful run");
+    for (const [label, recorded, actual] of [
+      ["Codex model", declaredModel, model],
+      ["Reasoning effort", declaredEffort, effort.trim() ? effort : "null"],
+    ]) {
+      if (recorded && actual && recorded !== actual) {
+        errors.push(`${label} differs — the plan declares \`${recorded}\` but the capture reports \`${actual}\``);
+      }
     }
-    const cwdMatch = /(?:^|\s)cwd=(\S+)/.exec(line);
-    if (!cwdMatch) {
+    if (!cwd) {
       errors.push("the verdict header records no `cwd=` — without it the round cannot be shown to have run against the target repository");
-    } else if (declared && cwdMatch[1] !== declared) {
-      errors.push(`the verdict ran in \`${cwdMatch[1]}\` but the plan records \`${declaredCwd}\` — the convergence record does not describe this run`);
+    } else if (declared && cwd !== declared) {
+      errors.push(`the verdict ran in \`${cwd}\` but the plan records \`${declaredCwd}\` — the convergence record does not describe this run`);
     }
   }
   const evidence = sections(verdict).find((s) => norm(s.title).startsWith("independent code evidence"));
@@ -642,12 +680,12 @@ export function checkPlan(text, { stage = "present", verdict = null, verdictPath
   if (!cwd) errors.push("`## Convergence record` does not record the `- Working directory:` the round ran in — code-access provenance is mandatory");
   if (!sandbox || norm(sandbox) !== "read-only") errors.push("`- Sandbox:` must record `read-only` — a convergence round never runs writable");
   if (!capture) errors.push("`## Convergence record` does not record the `- Verdict capture:` path (capture, never tail-pipe)");
-  if (!convModel || !convEffort) errors.push("`## Convergence record` must record the `- Codex model:` and `- Reasoning effort:` the verdict is attributable to");
+  if (missingModel(convModel) || !convEffort) errors.push("`## Convergence record` must record the `- Codex model:` and `- Reasoning effort:` the verdict is attributable to");
   if (!Number.isFinite(rounds) || rounds < 1 || rounds > MAX_ROUNDS) {
     errors.push(`\`- Rounds:\` must be between 1 and ${MAX_ROUNDS} — an unrecorded or unbounded round count is not a convergence`);
   }
   if (verdict !== null) {
-    checkVerdict({ verdict, verdictPath, declaredCwd: cwd, declaredCapture: capture, errors });
+    checkVerdict({ verdict, verdictPath, declaredCwd: cwd, declaredCapture: capture, declaredModel: convModel, declaredEffort: convEffort, errors });
   }
 
   // 10. approval binding
@@ -852,8 +890,8 @@ prompt.
 
 - Working directory: <absolute path to the target repository checkout>
 - Sandbox: read-only
-- Codex model: <as pinned by the bridge>
-- Reasoning effort: <as pinned by the bridge>
+- Codex model: <model printed by this run>
+- Reasoning effort: <effort printed by this run or null>
 - Rounds: 1
 - Verdict capture: <path to the captured verdict>
 
@@ -1034,9 +1072,7 @@ function selftest() {
   fail("a writable convergence sandbox", mut(base, "- Sandbox: read-only", "- Sandbox: workspace-write"), "must record `read-only`");
   fail("an unbounded round count", mut(base, "- Rounds: 1", "- Rounds: 7"), "must be between 1 and");
 
-  const verdict = `[codex-bridge] codex exec model=<pinned> model_reasoning_effort=max sandbox=read-only cwd=/checkout/target-repo
-
-## Independent code evidence
+  const verdict = formatCaptureHeader({ model: "sample", reasoningEffort: null, cwd: "/checkout/target-repo" }) + `## Independent code evidence
 
 I grepped the checkout myself: scripts/check-epic-plan.mjs computes the approval
 digest over everything above the Approval heading, and commands/epic-plan.md runs
@@ -1052,7 +1088,11 @@ The plan matches the code.
 `;
   const planWithRun = restamp(
     mut(
-      mut(base, "- Working directory: <absolute path to the target repository checkout>", "- Working directory: /checkout/target-repo"),
+      mut(
+        base.replace("<model printed by this run>", "sample").replace("<effort printed by this run or null>", "null"),
+        "- Working directory: <absolute path to the target repository checkout>",
+        "- Working directory: /checkout/target-repo",
+      ),
       "- Verdict capture: <path to the captured verdict>",
       "- Verdict capture: /captures/verdict.txt",
     ),
@@ -1108,7 +1148,7 @@ The plan matches the code.
     "a header with no model or effort",
     planWithRun,
     "reasoning_effort=",
-    { verdict: mut(verdict, "model=<pinned> model_reasoning_effort=max ", ""), verdictPath: "/captures/verdict.txt" },
+    { verdict: mut(verdict, "model=sample model_reasoning_effort=null ", ""), verdictPath: "/captures/verdict.txt" },
   );
   fail(
     "a contradiction dressed up as a clean bill of health",
@@ -1245,6 +1285,7 @@ function main(argv) {
     }
   }
   const { errors, info } = checkPlan(text, { stage, verdict, verdictPath: verdictFile });
+  if (verdict === null) console.log("Codex model and effort are declared, not compared (no verdict capture supplied).");
   if (errors.length) {
     console.error(`\nepic-plan gate REFUSED at stage '${stage}' (${errors.length} finding${errors.length === 1 ? "" : "s"}):`);
     for (const e of errors) console.error(`  - ${e}`);
