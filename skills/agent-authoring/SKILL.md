@@ -54,12 +54,22 @@ conventions are handled elsewhere.
   `executionProvider` is `"wayflow"` only.
 - **`skills/<slug>/SKILL.md`** — the agent's system prompt. Frontmatter is
   `name` + `description` ONLY; discovered by `agent_id`, no `match_when`.
-- **`package.json`** — minimal `cinatra` block plus agent conventions:
+- **`package.json`** — the `cinatra` block with the fields that every agent has, plus agent
+  conventions:
 
   ```json
   "cinatra": {
     "apiVersion": "cinatra.ai/v1",
     "kind": "agent",
+    "packageType": "agent",
+    "manifestVersion": 1,
+    "sourceTemplateId": "my-agent",
+    "sourceVersionId": "my-agent-v1",
+    "sourceVersionNumber": 1,
+    "riskLevel": "low",
+    "hasApprovalGates": false,
+    "toolAccess": [],
+    "ownerOrgId": null,
     "dependencies": [{
       "packageName": "@cinatra-ai/apollo-connector", "edgeType": "runtime",
       "versionConstraint": { "kind": "semver-range", "range": "^0.1.3" },
@@ -70,6 +80,11 @@ conventions are handled elsewhere.
   }
   ```
 
+- **Required by the installation and by the shared conformance check**
+  (`manifest.agent-field-invalid`): the nine fields from `packageType` to `ownerOrgId` above.
+  The scaffolder writes them. `riskLevel` is `low`, `medium`, `high` or `critical`. The
+  check also refuses `dependencies` at the top level of `package.json` (an empty map too),
+  and a `cinatra.entrypoint` that names another file than `cinatra/oas.json`.
 - **Conventions, not gate law**: the agent manifest has no key allowlist in
   the gate, so `consumes` (primitives used, with `requirement`), `produces`
   (artifact extensions emitted), and `agentDependencies` (child agent package
@@ -205,7 +220,7 @@ conventions are handled elsewhere.
 
 1. Scaffold via `extension-authoring` if the repo does not exist; verify the
    name passes the scaffolder's reserved-slug and topology-token validation.
-2. Fill `package.json#cinatra`: minimal block, connector `dependencies` edges
+2. Fill `package.json#cinatra`: the required fields, connector `dependencies` edges
    with `kind`, `consumes`/`produces`/`agentDependencies` as they apply;
    `files: ["cinatra", "skills"]`.
 3. Classify the agent with the `metadata.cinatra.type` decision table; an

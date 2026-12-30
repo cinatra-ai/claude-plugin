@@ -104,8 +104,11 @@ field set against the live SDK packages + the CLI scaffolder at authoring time.
   declare `only: "admin"`. The manifest `cinatra.visibility` axis is DELETED — its
   presence with any value is a validation error (older copies of the removed kind gate still
   accept it; the current core rule wins).
-- **agent** — the real manifest is the MINIMAL cinatra block
-  `{ apiVersion, kind, dependencies }` plus conventions layered on top:
+- **agent** — `{ apiVersion, kind, dependencies }` plus nine fields that every agent has:
+  `packageType: "agent"`, `manifestVersion: 1`, `sourceTemplateId`, `sourceVersionId`,
+  `sourceVersionNumber`, `riskLevel`, `hasApprovalGates`, `toolAccess`, `ownerOrgId`. An
+  installation and the shared conformance check refuse an agent without one of them. No
+  top-level `dependencies` in `package.json`. Conventions layered on top:
   `dependencies` edges to connectors carry `kind: "connector"`, `consumes` lists
   the primitives the agent calls, `produces` names the artifact packages it emits,
   and `agentDependencies` is a map of agent package → version range. Payload =
