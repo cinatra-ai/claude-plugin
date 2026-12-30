@@ -96,7 +96,7 @@ genuinely required.
   `key` and `label`; action-backed kinds (`named-action`, `status-probe`)
   reference host-dispatched actions by `actionId` — pure data, never functions.
   Declaring `uiSurface:"schema-config"` without a `configSchema` fails the gate.
-- **`bundled-react` (derived, never hand-declared).** The manifest generator
+- **`bundled-react` (derived; declared by hand in one case only).** The manifest generator
   derives it from file presence of `src/setup-page.tsx` / `src/settings-page.tsx`
   plus the package exports `./setup-page` / `./settings-page`. Mounted at the
   host route `/connectors/<vendor>/<slug>/setup` with a grant-typed ctx built
@@ -104,6 +104,10 @@ genuinely required.
   component receiving `{ packageId, slug, searchParams, ctx }` — ctx is
   render-time only. Base-image-bound: NOT hot-installable; a runtime install
   without the page in the base image renders a "requires rebuild" state.
+  The one case: a connector WITHOUT `cinatra.serverEntry` declares
+  `cinatra.uiSurface: "bundled-react"` itself, because it runs only from the
+  base image. The extension check refuses it otherwise
+  (`manifest.connector-start-file-missing`).
 
 ## Server side — register(ctx) and the serverEntry graph
 
